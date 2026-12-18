@@ -1,0 +1,15 @@
+# 构建产物
+main.js
+*.map
+
+# 依赖
+node_modules/
+
+# 测试的临时产物
+.test-build/
+
+# 系统与编辑器
+.DS_Store
+*.swp
+.idea/
+.vscode/

@@ -1,0 +1,295 @@
+/**
+ * ProgressDeck：学习、研究工作的进展驾驶舱。
+ * 以 vault 里的文档为唯一真相源：status 在四档里的文档是「工作」，进展全部由文档字段派生。
+ */
+import { getAllTags, MetadataCache, Notice, Plugin, TFile } from 'obsidian';
+import { DEFAULT_SETTINGS, PriorityName, Settings, Snapshot, StatusName } from './src/model';
+import { ProgressDeckSettingTab } from './src/settings';
+import { collectWorks, extractMeta, ReaderDeps } from './src/vaultReader';
+import { ProgressDeckView } from './src/view';
+
+export default class ProgressDeckPlugin extends Plugin {
+	settings: Settings = { ...DEFAULT_SETTINGS, rootTags: [...DEFAULT_SETTINGS.rootTags] };
+	snapshot: Snapshot | null = null;
+
+	private timer: number | null = null;
+	private buildId = 0;
+
+	async onload(): Promise<void> {
+		await this.loadSettings();
+		this.registerView(ProgressDeckView.VIEW_TYPE, leaf => new ProgressDeckView(leaf, this));
+		this.addRibbonIcon(ProgressDeckView.ICON, '打开 ProgressDeck', () => void this.activateView());
+		this.addCommand({ id: 'open', name: '打开 ProgressDeck', callback: () => void this.activateView() });
+		this.addSettingTab(new ProgressDeckSettingTab(this.app, this));
+
+		// 文档有任何变化都重读一遍（防抖后执行）
+		const schedule = () => this.scheduleRefresh();
+		this.registerEvent(this.app.metadataCache.on('resolved', schedule));
+		this.registerEvent(this.app.metadataCache.on('changed', schedule));
+		this.registerEvent(this.app.vault.on('create', schedule));
+		this.registerEvent(this.app.vault.on('modify', schedule));
+		this.registerEvent(this.app.vault.on('delete', schedule));
+		this.registerEvent(this.app.vault.on('rename', schedule));
+		// 跨天之后「静默天数」「待回顾」要跟着变
+		this.registerInterval(window.setInterval(schedule, 30 * 60 * 1000));
+		this.app.workspace.onLayoutReady(() => this.scheduleRefresh(0));
+	}
+
+	onunload(): void {
+		if (this.timer !== null) window.clearTimeout(this.timer);
+		(this.app.workspace as unknown as { detachLeavesOfType(type: string): void }).detachLeavesOfType(
+			ProgressDeckView.VIEW_TYPE,
+		);
+	}
+
+	async loadSettings(): Promise<void> {
+		const data = (await this.loadData()) as Partial<Settings> | null;
+		const merged = { ...this.settings, ...(data ?? {}) };
+		merged.rootTags = Array.isArray(merged.rootTags) ? merged.rootTags.filter(t => typeof t === 'string') : [];
+		this.settings = merged;
+	}
+
+	async saveSettings(): Promise<void> {
+		await this.saveData(this.settings);
+	}
+
+	/** 防抖：短时间内连续改动只重读一次。 */
+	scheduleRefresh(delay = 400): void {
+		if (this.timer !== null) window.clearTimeout(this.timer);
+		this.timer = window.setTimeout(() => {
+			this.timer = null;
+			void this.rebuild();
+		}, delay);
+	}
+
+	/** 重读整库，再让所有打开着的视图重画。 */
+	async rebuild(): Promise<void> {
+		const id = ++this.buildId;
+		try {
+		const works = await collectWorks(this.deps());
+		const domainPaths = [...new Set(works.map(w => w.domain).filter((d): d is string => !!d))];
+		if (id !== this.buildId) return; // 期间又来了更新的一轮，这轮作废
+		this.snapshot = { works, domainPaths, builtAt: Date.now() };
+		} catch (error) {
+			console.error('[ProgressDeck] 读取失败', error);
+			return;
+		}
+		this.rerender();
+	}
+
+	/** 不重读，只按当前数据和设置重画（设置变了的时候用）。 */
+	rerender(): void {
+		for (const leaf of this.app.workspace.getLeavesOfType(ProgressDeckView.VIEW_TYPE)) {
+			const view = leaf.view;
+			if (view instanceof ProgressDeckView) view.apply(this.snapshot);
+		}
+	}
+
+	/**
+	 * 工作台内的字段级修改：直接写回文档属性，统计随后由常规自动刷新跟上。
+	 * next/review/domain 传空值 = 删除该属性。
+	 */
+	async patchWork(
+		path: string,
+		patch: Partial<{ status: StatusName; priority: PriorityName; next: string; review: string | null; domain: string | null }>,
+	): Promise<void> {
+		const file = this.app.vault.getAbstractFileByPath(path);
+		if (!(file instanceof TFile)) {
+			new Notice('ProgressDeck：找不到这篇文档，可能已被改名或删除');
+			return;
+		}
+		const before = this.snapshot?.works.find(w => w.path === path) ?? null;
+		await this.app.fileManager.processFrontMatter(file, fm => {
+			if (patch.status !== undefined) fm.status = patch.status;
+			if (patch.priority !== undefined) fm.priority = patch.priority;
+			if (patch.next !== undefined) {
+				if (patch.next) fm.next = patch.next;
+				else delete fm.next;
+			}
+			if (patch.review !== undefined) {
+				if (patch.review) fm.review = patch.review;
+				else delete fm.review;
+			}
+			if (patch.domain !== undefined) {
+				if (patch.domain) fm.domain = patch.domain;
+				else delete fm.domain;
+			}
+		});
+		if (patch.domain !== undefined && before && (before.domain ?? null) !== (patch.domain ?? null)) {
+			this.domainUndoNotice(path, before.domain ?? null, patch.domain ?? null);
+		}
+	}
+
+	/** 拖拽归域后的提示，几秒内可撤销（Obsidian 的 Ctrl+Z 不覆盖插件写文件）。 */
+	private domainUndoNotice(path: string, oldDomain: string | null, newDomain: string | null): void {
+		const label = (d: string | null) => d ?? '未归域';
+		const frag = document.createDocumentFragment();
+		frag.appendChild(document.createTextNode(`已从「${label(oldDomain)}」移到「${label(newDomain)}」　`));
+		const btn = frag.appendChild(document.createElement('button'));
+		btn.textContent = '撤销';
+		btn.addEventListener('click', () => {
+			notice.hide();
+			void this.patchWork(path, { domain: oldDomain });
+		});
+		const notice = new Notice(frag, 8000);
+	}
+
+	/** 右键「新建子域」：登记新子域路径，并把勾选的工作批量移进去（带撤销）。 */
+	async createSubDomain(parentPath: string, name: string, workPaths: readonly string[]): Promise<void> {
+		const leaf = name.trim().replace(/^#/, '');
+		if (!leaf) return;
+		const newPath = `${parentPath}/${leaf}`;
+		const moved = workPaths
+			.map(p => ({ path: p, oldDomain: this.snapshot?.works.find(w => w.path === p)?.domain ?? null }))
+			.filter(m => (m.oldDomain ?? '') !== newPath);
+		for (const m of moved) {
+			const file = this.app.vault.getAbstractFileByPath(m.path);
+			if (!(file instanceof TFile)) continue;
+			await this.app.fileManager.processFrontMatter(file, fm => {
+				fm.domain = newPath;
+			});
+		}
+		if (moved.length) {
+			const frag = document.createDocumentFragment();
+			frag.appendChild(document.createTextNode(`已把 ${moved.length} 篇工作归到「${newPath}」　`));
+			const btn = frag.appendChild(document.createElement('button'));
+			btn.textContent = '撤销';
+			btn.addEventListener('click', () => {
+				notice.hide();
+				void this.undoDomainMove(moved);
+			});
+			const notice = new Notice(frag, 10000);
+		} else {
+			new Notice(`子域「${newPath}」已登记；把某篇工作的 domain 设为它后，树上就会长出这个分支`);
+		}
+		this.scheduleRefresh(0);
+	}
+
+	private async undoDomainMove(moved: { path: string; oldDomain: string | null }[]): Promise<void> {
+		for (const m of moved) {
+			const file = this.app.vault.getAbstractFileByPath(m.path);
+			if (!(file instanceof TFile)) continue;
+			await this.app.fileManager.processFrontMatter(file, fm => {
+				if (m.oldDomain) fm.domain = m.oldDomain;
+				else delete fm.domain;
+			});
+		}
+		this.scheduleRefresh(0);
+	}
+
+	/**
+	 * 重命名域（域树节点右键）：把该分支下所有工作的 domain 前缀批量改写。
+	 * 新名字可含 /（同时挂到更深一层）；根节点会同步改设置里的域根清单。带撤销。
+	 */
+	async renameDomain(oldPath: string, newLeaf: string): Promise<void> {
+		const leaf = newLeaf.trim().replace(/^#/, '');
+		if (!leaf || leaf.toLowerCase() === oldPath.toLowerCase()) return;
+		const oldLower = oldPath.toLowerCase();
+		const parent = oldPath.includes('/') ? oldPath.slice(0, oldPath.lastIndexOf('/')) : null;
+		const newPath = parent ? `${parent}/${leaf}` : leaf;
+		// 根：同步设置里的域根清单
+		if (!parent) {
+			const i = this.settings.rootTags.findIndex(r => r.trim().replace(/^#/, '').toLowerCase() === oldLower);
+			if (i >= 0) {
+				this.settings.rootTags[i] = newPath;
+				await this.saveSettings();
+			}
+		}
+		const mapping = (this.snapshot?.works ?? [])
+			.filter(w => {
+				const d = w.domain?.toLowerCase();
+				return !!d && (d === oldLower || d.startsWith(oldLower + '/'));
+			})
+			.map(w => ({ path: w.path, oldDomain: w.domain! }));
+		for (const m of mapping) {
+			const file = this.app.vault.getAbstractFileByPath(m.path);
+			if (!(file instanceof TFile)) continue;
+			const next = newPath + m.oldDomain.slice(oldPath.length);
+			await this.app.fileManager.processFrontMatter(file, fm => {
+				fm.domain = next;
+			});
+		}
+		const undo = async () => {
+			if (!parent) {
+				const i = this.settings.rootTags.findIndex(r => r.toLowerCase() === newPath.toLowerCase());
+				if (i >= 0) {
+					this.settings.rootTags[i] = oldPath;
+					await this.saveSettings();
+				}
+			}
+			for (const m of mapping) {
+				const file = this.app.vault.getAbstractFileByPath(m.path);
+				if (!(file instanceof TFile)) continue;
+				await this.app.fileManager.processFrontMatter(file, fm => {
+					fm.domain = m.oldDomain;
+				});
+			}
+			this.scheduleRefresh(0);
+		};
+		const frag = document.createDocumentFragment();
+		frag.appendChild(document.createTextNode(`已把「${oldPath}」重命名为「${newPath}」（改了 ${mapping.length} 篇文档）　`));
+		const btn = frag.appendChild(document.createElement('button'));
+		btn.textContent = '撤销';
+		btn.addEventListener('click', () => {
+			notice.hide();
+			void undo();
+		});
+		const notice = new Notice(frag, 10000);
+		this.scheduleRefresh(0);
+	}
+
+	/**
+	 * 全库标签及出现次数。
+	 * getTags() 又快又现成，但不在 Obsidian 的公开类型声明里，所以有就用、没有就自己扫一遍。
+	 */
+	tagCounts(): Record<string, number> {
+		const cache = this.app.metadataCache as MetadataCache & { getTags?: () => Record<string, number> };
+		if (typeof cache.getTags === 'function') return cache.getTags();
+		const counts: Record<string, number> = {};
+		for (const file of this.app.vault.getMarkdownFiles()) {
+			const info = cache.getFileCache(file);
+			if (!info) continue;
+			for (const tag of getAllTags(info) ?? []) {
+				const key = tag.startsWith('#') ? tag : `#${tag}`;
+				counts[key] = (counts[key] ?? 0) + 1;
+			}
+		}
+		return counts;
+	}
+
+	openSettings(): void {
+		const setting = (this.app as unknown as { setting: { open(): void; openTabById(id: string): void } }).setting;
+		setting.open();
+		setting.openTabById(this.manifest.id);
+	}
+
+	async activateView(): Promise<void> {
+		const { workspace } = this.app;
+		const existing = workspace.getLeavesOfType(ProgressDeckView.VIEW_TYPE);
+		const leaf = existing[0] ?? workspace.getLeaf('tab');
+		await leaf.setViewState({ type: ProgressDeckView.VIEW_TYPE, active: true });
+		await workspace.revealLeaf(leaf);
+	}
+
+	/** 把 Obsidian 的接口收窄成读库层需要的几个方法。 */
+	private deps(): ReaderDeps {
+		const { vault, metadataCache } = this.app;
+		const fileOf = (path: string) => vault.getAbstractFileByPath(path);
+		return {
+			files: () =>
+				vault.getMarkdownFiles().map(f => ({ path: f.path, basename: f.basename, mtime: f.stat.mtime })),
+			meta: path => {
+				const file = fileOf(path);
+				if (!(file instanceof TFile)) return null;
+				const cache = metadataCache.getFileCache(file);
+				if (!cache) return null;
+				return extractMeta(cache.frontmatter, (cache.tags ?? []).map(t => t.tag));
+			},
+			read: path => {
+				const file = fileOf(path);
+				return file instanceof TFile ? vault.cachedRead(file) : Promise.resolve('');
+			},
+			resolveLink: (link, sourcePath) => metadataCache.getFirstLinkpathDest(link, sourcePath)?.path ?? null,
+		};
+	}
+}

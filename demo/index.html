@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="theme-dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ProgressDeck · 演示</title>
+<style>
+/* ============ 主题变量：Obsidian 1.12.7 默认主题（取自本机 obsidian.asar） ============ */
+:root{
+  --accent-h:258;--accent-s:88%;--accent-l:66%;
+  --color-accent-hsl:var(--accent-h),var(--accent-s),var(--accent-l);
+  --color-accent-1:hsl(var(--color-accent-hsl));
+  --color-accent-2:hsl(var(--accent-h),var(--accent-s),calc(var(--accent-l) + 8%));
+  --background-primary:var(--color-base-00);
+  --background-secondary:var(--color-base-20);
+  --background-modifier-hover:rgba(var(--mono-rgb-100),.067);
+  --background-modifier-border:var(--color-base-30);
+  --background-modifier-border-hover:var(--color-base-35);
+  --background-modifier-message:rgba(0,0,0,.9);
+  --text-normal:var(--color-base-100);
+  --text-muted:var(--color-base-70);
+  --text-faint:var(--color-base-50);
+  --text-on-accent:#fff;
+  --text-error:rgb(var(--color-red-rgb));
+  --text-warning:rgb(var(--color-orange-rgb));
+  --text-success:rgb(var(--color-green-rgb));
+  --color-blue:rgb(var(--color-blue-rgb));
+  --interactive-accent:var(--color-accent-1);
+  --interactive-accent-hover:var(--color-accent-2);
+  --st-topic:var(--color-blue);
+  --st-active:var(--interactive-accent);
+  --st-hold:rgb(var(--color-orange-rgb));
+  --st-done:rgb(var(--color-green-rgb));
+  --font:-apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI","Microsoft YaHei",sans-serif;
+  --radius:10px;
+}
+.theme-dark{
+  color-scheme:dark;
+  --mono-rgb-100:255,255,255;
+  --color-red-rgb:251,70,76;--color-orange-rgb:233,151,63;--color-yellow-rgb:224,222,113;--color-green-rgb:68,207,110;
+  --color-cyan-rgb:83,223,221;--color-blue-rgb:2,122,255;--color-purple-rgb:168,130,255;--color-pink-rgb:250,153,205;
+  --color-base-00:#1e1e1e;--color-base-05:#212121;--color-base-10:#242424;--color-base-20:#262626;--color-base-25:#2a2a2a;
+  --color-base-30:#363636;--color-base-35:#3f3f3f;--color-base-40:#555;--color-base-50:#666;--color-base-60:#999;
+  --color-base-70:#b3b3b3;--color-base-100:#dadada;
+  --interactive-normal:var(--color-base-30);--interactive-hover:var(--color-base-35);
+}
+.theme-light{
+  color-scheme:light;
+  --mono-rgb-100:0,0,0;
+  --color-red-rgb:233,49,71;--color-orange-rgb:236,117,0;--color-yellow-rgb:224,172,0;--color-green-rgb:8,185,78;
+  --color-cyan-rgb:0,191,188;--color-blue-rgb:8,109,221;--color-purple-rgb:120,82,238;--color-pink-rgb:213,57,132;
+  --color-base-00:#fff;--color-base-05:#fcfcfc;--color-base-10:#fafafa;--color-base-20:#f6f6f6;--color-base-25:#e3e3e3;
+  --color-base-30:#e0e0e0;--color-base-35:#d4d4d4;--color-base-40:#bdbdbd;--color-base-50:#ababab;--color-base-60:#707070;
+  --color-base-70:#5c5c5c;--color-base-100:#222;
+  --interactive-normal:var(--color-base-00);--interactive-hover:var(--color-base-10);
+}
+
+/* ============ 骨架 ============ */
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:14px/1.5 var(--font);color:var(--text-normal);background:var(--background-secondary);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit}
+code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--background-modifier-hover);padding:0 4px;border-radius:4px}
+.muted{color:var(--text-muted)}
+.over{color:var(--text-error)}
+.n{display:inline-block;min-width:18px;padding:0 5px;border-radius:9px;font-size:11px;line-height:16px;text-align:center;background:var(--background-modifier-hover);color:var(--text-muted);font-weight:400}
+.app{display:flex;flex-direction:column;height:100vh}
+
+/* 顶部 */
+.topbar{display:flex;align-items:center;gap:14px;height:52px;padding:0 14px;background:var(--background-primary);border-bottom:1px solid var(--background-modifier-border);flex:none}
+.brand{font-size:15px;font-weight:700;white-space:nowrap}
+.brand small{font-weight:400;color:var(--text-muted);margin-left:8px;font-size:12px}
+.tabs{display:flex;gap:2px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
+.tab{border:0;background:transparent;color:var(--text-muted);padding:5px 10px;border-radius:6px;cursor:pointer;white-space:nowrap}
+.tab:hover{background:var(--background-modifier-hover)}
+.tab.on{background:var(--background-secondary);color:var(--text-normal);font-weight:600}
+.actions{display:flex;gap:6px;flex:none}
+.btn{border:0;border-radius:6px;background:var(--interactive-normal);color:var(--text-normal);padding:5px 10px;cursor:pointer;white-space:nowrap}
+.btn:hover{background:var(--interactive-hover)}
+.btn.primary{background:var(--interactive-accent);color:var(--text-on-accent)}
+.btn.primary:hover{background:var(--interactive-accent-hover)}
+.link{border:0;background:none;color:var(--interactive-accent);cursor:pointer;padding:0;font-size:13px}
+
+/* 横幅 */
+.banner{display:flex;align-items:center;justify-content:center;gap:12px;padding:7px 14px;font-size:13px;background:rgba(var(--color-yellow-rgb),.14);border-bottom:1px solid var(--background-modifier-border);flex:none}
+.banner.plain{background:var(--background-primary);color:var(--text-muted)}
+
+/* 三栏 */
+.layout{display:flex;flex:1;min-height:0}
+.side{flex:none;width:252px;background:var(--background-primary);border-right:1px solid var(--background-modifier-border);overflow:auto;padding:12px 10px}
+.side.context{width:272px;border-right:0;border-left:1px solid var(--background-modifier-border)}
+.content{flex:1;min-width:0;overflow:auto;padding:16px 18px 28px}
+@media (max-width:1100px){.side.context{display:none}}
+@media (max-width:760px){.side.domains{display:none}.brand small{display:none}}
+
+/* 左栏：域树 */
+.side-title{font-size:12px;font-weight:700;color:var(--text-muted);letter-spacing:.04em;display:flex;justify-content:space-between;align-items:baseline}
+.side-title b{font-size:15px;color:var(--text-normal)}
+.hint{font-size:12px;margin:6px 0 10px;padding:6px 8px;border-radius:6px;background:var(--background-secondary);color:var(--text-muted)}
+.hint.warn{color:var(--text-warning);background:rgba(var(--color-orange-rgb),.12)}
+.hint.over{color:var(--text-error);background:rgba(var(--color-red-rgb),.12)}
+.tree,.tree ul{list-style:none;margin:0;padding:0}
+.tree ul{margin-left:7px;border-left:1px solid var(--background-modifier-border);padding-left:4px}
+.tree ul.off{display:none}
+.tnode{display:flex;align-items:center;gap:2px;padding:4px 6px 4px 2px;border-radius:6px;cursor:pointer;user-select:none}
+.tnode:hover{background:var(--background-modifier-hover)}
+.tnode.sel{background:rgba(var(--color-accent-hsl),.18);color:var(--color-accent-1)}
+.tnode .n{margin-left:auto}
+.tnode.zero .n{color:var(--text-faint)}
+.tnode.unfiled{margin-top:10px}
+.tnode.unfiled .n{background:rgba(var(--color-orange-rgb),.18);color:var(--text-warning)}
+.caret{width:16px;height:16px;flex:none;border:0;background:none;color:var(--text-faint);cursor:pointer;padding:0;line-height:16px;transition:transform .12s}
+.caret:disabled{visibility:hidden}
+.caret.open{transform:rotate(90deg)}
+.tname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 卡片 */
+.card{background:var(--background-primary);border:1px solid var(--background-modifier-border);border-radius:var(--radius);padding:14px 16px;margin-bottom:14px}
+.card-title{font-size:13px;font-weight:700;margin-bottom:3px;display:flex;align-items:center;gap:8px}
+.card-title::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--interactive-accent);flex:none}
+.card-sub{font-size:12px;color:var(--text-muted);margin-bottom:10px}
+.kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.kpi .card{margin-bottom:0;padding-top:12px;text-align:left;cursor:pointer;border-top:3px solid var(--st)}
+.kpi .card:hover{border-top-color:var(--background-modifier-border-hover)}
+.kpi-n{font-size:34px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums}
+.kpi-l{font-size:13px;color:var(--text-muted);display:flex;align-items:center;gap:6px}
+.scope{font-size:12px;color:var(--text-faint);margin:6px 2px 14px}
+.d-topic{--st:var(--st-topic)}.d-active{--st:var(--st-active)}.d-hold{--st:var(--st-hold)}.d-done{--st:var(--st-done)}
+.k-topic{--st:var(--st-topic)}.k-active{--st:var(--st-active)}.k-hold{--st:var(--st-hold)}.k-done{--st:var(--st-done)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--st);flex:none}
+
+/* 状态：小卡 + 分布 */
+.page-head{display:flex;align-items:baseline;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.page-head h2{margin:0;font-size:18px;display:flex;align-items:center;gap:8px}
+.minis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
+.mini{background:var(--background-primary);border:1px solid var(--background-modifier-border);border-radius:var(--radius);padding:10px 14px}
+.mini-n{font-size:24px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+.mini-l{font-size:12px;color:var(--text-muted)}
+.mini-n.g{color:var(--text-success)}.mini-n.r{color:var(--text-error)}.mini-n.o{color:var(--text-warning)}.mini-n.y{color:rgb(var(--color-yellow-rgb))}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.two>.card{margin-bottom:14px}
+.bar-row{display:grid;grid-template-columns:minmax(84px,130px) 1fr 40px;align-items:center;gap:8px;font-size:12px;padding:3px 0}
+.bar{display:block;height:8px;border-radius:4px;background:var(--background-modifier-hover);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--interactive-accent)}
+.bar-pct{text-align:right;color:var(--text-muted);font-variant-numeric:tabular-nums}
+
+/* 工作列表 */
+.rows{display:flex;flex-direction:column;gap:4px}
+.row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;background:transparent;border-radius:8px;padding:8px 10px;cursor:pointer}
+.row:hover{background:var(--background-modifier-hover)}
+.row-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.row-title{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row-next{font-size:12px;color:var(--text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row-side{display:flex;align-items:center;gap:6px;flex:none;font-size:12px;color:var(--text-muted)}
+.pri{font-size:12px;padding:0 6px;border-radius:4px;line-height:18px;flex:none}
+.p-high{color:var(--text-error);background:rgba(var(--color-red-rgb),.12)}
+.p-mid{color:var(--text-warning);background:rgba(var(--color-orange-rgb),.12)}
+.p-low{color:var(--text-muted);background:var(--background-modifier-hover)}
+.flag{font-size:12px;padding:0 6px;border-radius:4px;line-height:18px;background:var(--background-modifier-hover);color:var(--text-muted);flex:none}
+.flag.over{color:var(--text-error);background:rgba(var(--color-red-rgb),.12)}
+.flag.stale{color:var(--text-warning);background:rgba(var(--color-yellow-rgb),.14)}
+.flag.today{color:var(--color-accent-1);background:rgba(var(--color-accent-hsl),.14)}
+.ago{color:var(--text-faint);min-width:52px;text-align:right}
+.group{margin-bottom:12px}
+.group:last-child{margin-bottom:0}
+.group-title{font-size:12px;color:var(--text-muted);font-weight:700;padding:2px 10px;display:flex;gap:6px;align-items:center}
+.tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tbl th{text-align:left;font-weight:600;color:var(--text-muted);font-size:12px;padding:4px 10px;border-bottom:1px solid var(--background-modifier-border)}
+.tbl td{padding:7px 10px;border-bottom:1px solid var(--background-modifier-border)}
+.tbl tr:last-child td{border-bottom:0}
+.tbl tbody tr{cursor:pointer}
+.tbl tbody tr:hover{background:var(--background-modifier-hover)}
+.tbl td.t{font-weight:600}
+#inSearch{margin-bottom:8px;width:240px;max-width:100%;display:block}
+.newform{display:flex;gap:8px;margin-bottom:10px}
+#inTitle{flex:1;min-width:160px}
+.empty{padding:18px 12px;text-align:center;color:var(--text-muted);font-size:13px;border:1px dashed var(--background-modifier-border);border-radius:8px}
+.empty b{display:block;color:var(--text-normal);font-size:14px;margin-bottom:3px}
+
+/* 工作详情 */
+.crumb{font-size:13px;margin-bottom:8px}
+.detail-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.detail-head h1{font-size:20px;margin:0 8px 0 0;font-weight:700}
+.chip{font-size:12px;padding:1px 8px;border-radius:10px;line-height:18px;background:var(--background-modifier-hover);color:var(--text-muted)}
+.chip.st{background:color-mix(in srgb,var(--st) 16%,transparent);color:var(--st)}
+.next{margin:12px 0;padding:10px 12px;border-left:3px solid var(--interactive-accent);background:var(--background-secondary);border-radius:0 8px 8px 0}
+.next b{margin-right:8px;color:var(--text-muted);font-size:12px;font-weight:400}
+.next.none{border-left-color:var(--background-modifier-border);color:var(--text-muted)}
+.signals{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:12px 0}
+.sig{background:var(--background-secondary);border-radius:8px;padding:8px 10px;min-width:0}
+.sig-l{font-size:12px;color:var(--text-muted)}
+.sig-v{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sig-v.warn{color:var(--text-warning)}
+.minibar{display:block;height:5px;border-radius:3px;background:var(--background-modifier-border-hover);margin-top:6px;overflow:hidden}
+.minibar i{display:block;height:100%;background:var(--interactive-accent)}
+.edit{border-top:1px solid var(--background-modifier-border);padding-top:12px;margin-top:4px}
+.edit-title{font-size:12px;font-weight:700;color:var(--text-muted);margin-bottom:8px}
+.edit-row{display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+.edit-l{width:60px;flex:none;font-size:12px;color:var(--text-muted)}
+.seg{display:inline-flex;border:1px solid var(--background-modifier-border);border-radius:6px;overflow:hidden}
+.seg-b{border:0;background:var(--background-primary);padding:4px 10px;cursor:pointer;color:var(--text-muted);font-size:13px}
+.seg-b:hover{background:var(--background-modifier-hover)}
+.seg-b.on{background:var(--interactive-accent);color:var(--text-on-accent);font-weight:600}
+input[type=text],input[type=date],input[type=search]{font:inherit;font-size:13px;color:var(--text-normal);background:var(--background-primary);border:1px solid var(--background-modifier-border);border-radius:6px;padding:4px 8px;min-width:0}
+#inNext{flex:1;min-width:200px}
+.checks,.docs,.sess{list-style:none;margin:0;padding:0;font-size:13px}
+.checks li,.docs li,.sess li{padding:5px 0;border-bottom:1px solid var(--background-modifier-border)}
+.checks li:last-child,.docs li:last-child,.sess li:last-child{border-bottom:0}
+.checks label{display:flex;gap:8px;align-items:center;cursor:pointer}
+.checks input{accent-color:var(--interactive-accent);margin:0;flex:none}
+.checks .done{text-decoration:line-through;color:var(--text-muted)}
+.docs li,.sess li{display:flex;gap:8px;justify-content:space-between;align-items:baseline}
+.docs li span:last-child,.sess li span:last-child{color:var(--text-muted);font-size:12px;flex:none}
+.sess .goal{color:var(--text-muted);font-size:12px}
+.agent{font-size:12px;padding:0 6px;border-radius:4px;line-height:18px;background:rgba(var(--color-blue-rgb),.14);color:var(--color-blue);flex:none}
+pre.fm{margin:10px 0 0;padding:10px 12px;background:var(--background-secondary);border-radius:8px;font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;overflow:auto}
+details.card summary{cursor:pointer;color:var(--interactive-accent);font-size:13px}
+.ratio{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--text-muted);margin-bottom:8px}
+.ratio .bar{flex:1}
+
+/* 右栏 */
+.today{font-size:20px;font-weight:700;margin-top:2px}
+.ctx-sum{font-size:13px;color:var(--text-muted);margin:2px 0 14px}
+.ctx-sec{margin-bottom:14px}
+.ctx-t{font-size:12px;font-weight:700;color:var(--text-muted);margin-bottom:6px}
+.ctx-i{display:block;width:100%;text-align:left;border:0;background:transparent;padding:5px 6px;border-radius:6px;cursor:pointer;font-size:13px}
+.ctx-i:hover{background:var(--background-modifier-hover)}
+.ctx-i span{display:block;font-size:12px;color:var(--text-muted)}
+.ctx-i span.over{color:var(--text-error)}
+.ctx-empty{font-size:12px;color:var(--text-faint);padding:2px 6px}
+.ctx-note{font-size:12px;color:var(--text-faint);border-top:1px solid var(--background-modifier-border);padding-top:8px;margin-top:8px}
+
+/* 底部与提示 */
+.checkline{flex:none;display:flex;gap:16px;flex-wrap:wrap;padding:4px 14px;font-size:12px;color:var(--text-muted);background:var(--background-primary);border-top:1px solid var(--background-modifier-border)}
+.checkline .ok::before{content:"✓ ";color:var(--text-success)}
+.checkline .bad::before{content:"✗ ";color:var(--text-error)}
+.checkline .note{margin-left:auto;color:var(--text-faint)}
+.toast{position:fixed;left:50%;bottom:44px;transform:translate(-50%,8px);background:var(--background-modifier-message);color:#fff;padding:7px 14px;border-radius:8px;font-size:13px;opacity:0;pointer-events:none;transition:.18s;z-index:9}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">ProgressDeck<small id="brandStats"></small></div>
+    <nav class="tabs" id="tabs"></nav>
+    <div class="actions">
+      <button class="btn primary" data-action="new">＋ 新选题</button>
+      <button class="btn" data-action="theme" id="btnTheme">浅色</button>
+      <button class="btn" data-action="empty" id="btnEmpty">空态示例</button>
+    </div>
+  </header>
+  <div id="banner"></div>
+  <main class="layout">
+    <aside class="side domains">
+      <div class="side-title">域 <b id="domainCount"></b></div>
+      <div class="hint" id="domainHint"></div>
+      <nav id="tree" aria-label="域树"></nav>
+    </aside>
+    <section class="content" id="content"></section>
+    <aside class="side context" id="context"></aside>
+  </main>
+  <footer class="checkline" id="checkline"></footer>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<pre id="selftest" hidden></pre>
+
+<script>
+'use strict';
+
+/* ======== 1. 设置（正式版放在插件设置页） ======== */
+const SETTINGS = {
+  rootTags: ['AIagent', 'Obsidian', 'NAS与资料', '知识管理', '自动化', '编程', '家庭资料'], // 域根清单
+  remindAt: 6,   // 域根提醒线：超过就提示合并或调整方向
+  hardCap: 8,    // 域根上限
+  staleDays: 14, // 静默阈值（天）
+};
+const STATUS = [
+  { name: '选题', key: 'topic' },
+  { name: '进行中', key: 'active' },
+  { name: '搁置', key: 'hold' },
+  { name: '完成', key: 'done' },
+];
+const STATUS_KEY = Object.fromEntries(STATUS.map(s => [s.name, s.key]));
+const PRIORITY = [{ name: '高', key: 'high' }, { name: '中', key: 'mid' }, { name: '低', key: 'low' }];
+const PRI_KEY = Object.fromEntries(PRIORITY.map(p => [p.name, p.key]));
+
+/* 库里已有的域标签。正式版从 vault 标签列表读；只有根在 rootTags 里的才算域标签。 */
+const DOMAIN_TAGS = [
+  'AIagent', 'AIagent/多Agent协同', 'AIagent/技能系统', 'AIagent/记忆管理',
+  'Obsidian', 'Obsidian/插件', 'Obsidian/信息架构',
+  'NAS与资料', 'NAS与资料/去重',
+  '知识管理', '知识管理/标签体系', '知识管理/笔记规范',
+  '自动化', '自动化/脚本',
+  '编程', '编程/Python', '编程/TypeScript',
+  '家庭资料',
+];
+
+/* ======== 2. 演示数据：合成样例，日期为相对今天的偏移天数 ========
+   review   下次回顾（≤ 0 已到期，null 未设置）
+   清单项 [文字, 是否已勾]；子文档 [标题, 几天前修改]；会话 [助手, 几天前, 目标] */
+const SEED = [
+  { id: 'w1', title: '多 Agent 会话管理调研', status: '进行中', priority: '高', domain: 'AIagent/多Agent协同',
+    next: '对比三种会话登记方案的维护成本，定一种', review: 0, lastActive: 1,
+    checklist: [['梳理现有登记方式', 1], ['列出候选方案', 1], ['试用方案 A', 1], ['试用方案 B', 0], ['写结论', 0]],
+    children: [['会话登记字段对照', 1], ['goal-guard 试用记录', 4]],
+    sessions: [['ZCode', 1, '调研与字段设计'], ['Claude', 3, '方案评审']] },
+  { id: 'w2', title: 'Obsidian 插件开发入门', status: '进行中', priority: '中', domain: 'Obsidian/插件',
+    next: '跑通官方示例插件的构建', review: -3, lastActive: 2,
+    checklist: [], children: [], sessions: [['ZCode', 2, '搭开发环境']] },
+  { id: 'w3', title: 'NAS 重复文件清理方案', status: '进行中', priority: '高', domain: 'NAS与资料/去重',
+    next: '先在测试目录跑一遍比对脚本', review: 5, lastActive: 21,
+    checklist: [['盘点现有工具', 1], ['定保留规则', 0], ['小范围试跑', 0], ['全量执行', 0]],
+    children: [['工具盘点', 21], ['保留规则草稿', 22], ['上次试跑记录', 25]], sessions: [] },
+  { id: 'w4', title: 'Python 异步编程学习', status: '进行中', priority: '中', domain: '编程/Python',
+    next: '第 5 节：任务取消与超时', review: 2, lastActive: 4,
+    checklist: [['协程基础', 1], ['事件循环', 1], ['任务与 gather', 0], ['取消与超时', 0], ['同步原语', 0], ['异步 IO', 0], ['实战小项目', 0], ['总结笔记', 0]],
+    children: [['学习笔记（一）', 4]], sessions: [] },
+  { id: 'w5', title: 'TypeScript 进阶课程学习', status: '进行中', priority: '低', domain: '编程/TypeScript',
+    next: '等课程更新第 9 讲后再继续', review: -1, lastActive: 9, checklist: [], children: [], sessions: [] },
+  { id: 'w6', title: '个人知识库标签体系梳理', status: '选题', priority: '中', domain: '知识管理/标签体系',
+    next: '', review: null, lastActive: 12, checklist: [], children: [], sessions: [] },
+  { id: 'w7', title: 'Markdown 笔记规范研究', status: '完成', priority: '中', domain: '知识管理/笔记规范',
+    next: '', review: null, lastActive: 30,
+    checklist: [['收集各库规范', 1], ['对比差异', 1], ['定稿', 1], ['发布', 1]],
+    children: [['规范对比表', 32], ['定稿说明', 30]],
+    sessions: [['ZCode', 30, '规范对比']], result: '《Markdown 笔记规范》v1 已发布' },
+  { id: 'w8', title: '周报自动化脚本', status: '搁置', priority: '低', domain: '自动化/脚本',
+    next: '等周报模板定稿后再启动', review: 10, lastActive: 25,
+    checklist: [], children: [['模板草稿', 25]], sessions: [] },
+  { id: 'w9', title: '家庭照片归档', status: '选题', priority: '低', domain: null,
+    next: '', review: null, lastActive: 2, checklist: [], children: [], sessions: [] },
+];
+
+/* ======== 3. 基础工具 ======== */
+const DAY = 864e5;
+const TODAY = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; })();
+const addDays = n => new Date(TODAY.getTime() + n * DAY);
+const pad = n => String(n).padStart(2, '0');
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const dayDiff = d => Math.round((d.getTime() - TODAY.getTime()) / DAY);
+const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ago = n => (n <= 0 ? '今天' : n === 1 ? '昨天' : `${n} 天前`);
+const stRank = s => STATUS.findIndex(x => x.name === s);
+const priRank = p => PRIORITY.findIndex(x => x.name === p);
+
+function seedWorks() {
+  return SEED.map(w => ({
+    id: w.id, title: w.title, status: w.status, priority: w.priority, domain: w.domain || null,
+    next: w.next || '',
+    review: w.review == null ? null : addDays(w.review),
+    lastActive: addDays(-w.lastActive), // 「几天前」：往过去推
+    checklist: (w.checklist || []).map(([t, done]) => ({ t, done: !!done })),
+    children: (w.children || []).map(([title, d]) => ({ title, modified: addDays(-d) })),
+    sessions: (w.sessions || []).map(([agent, d, goal]) => ({ agent, date: addDays(-d), goal })),
+    result: w.result || null,
+  }));
+}
+
+/* ======== 4. 派生：页面上所有数字都从这里算出来，没有手填统计 ======== */
+const rootOf = d => (d ? d.split('/')[0] : null);
+function lastActivity(w) { let t = w.lastActive; for (const c of w.children) if (c.modified > t) t = c.modified; return t; }
+const daysAgo = d => -dayDiff(d);                                       // 某个时刻距今天数
+const silentDays = w => daysAgo(lastActivity(w));                       // 静默天数：主选题和子文档里最近的一次修改，距今天数
+function ratio(w) { const total = w.checklist.length; return total ? { done: w.checklist.filter(c => c.done).length, total } : null; }
+const isDue = w => !!w.review && w.review <= TODAY && w.status !== '完成'; // 待回顾：回顾日 ≤ 今天且未完成
+const dueIn = w => (w.review ? dayDiff(w.review) : null);                // 距回顾日还差几天，负数 = 已逾期
+const isStale = w => w.status === '进行中' && silentDays(w) >= SETTINGS.staleDays;
+function inDomain(w, node) {
+  if (node === 'ALL') return true;
+  if (node === 'NONE') return !w.domain;
+  return w.domain === node || (w.domain || '').startsWith(node + '/');
+}
+const byDue = (a, b) => priRank(a.priority) - priRank(b.priority)
+  || (dueIn(a) ?? Infinity) - (dueIn(b) ?? Infinity) || a.title.localeCompare(b.title, 'zh');
+const byList = (a, b) => stRank(a.status) - stRank(b.status) || priRank(a.priority) - priRank(b.priority)
+  || (dueIn(a) ?? Infinity) - (dueIn(b) ?? Infinity) || a.title.localeCompare(b.title, 'zh');
+
+/* 域树：由已有域标签长出来，每个节点的数字 = 挂在该节点及其下级的工作数 */
+function buildTree(list) {
+  const mk = (name, path) => ({ name, path, count: 0, children: new Map() });
+  const roots = SETTINGS.rootTags.map(r => mk(r, r));
+  for (const tag of DOMAIN_TAGS) {
+    const parts = tag.split('/');
+    let node = roots.find(r => r.name === parts[0]);
+    if (!node) continue; // 根不在清单里的标签算普通标签
+    for (let i = 1; i < parts.length; i++) {
+      if (!node.children.has(parts[i])) node.children.set(parts[i], mk(parts[i], parts.slice(0, i + 1).join('/')));
+      node = node.children.get(parts[i]);
+    }
+  }
+  const find = (nodes, path) => { for (const n of nodes) { if (n.path === path) return n; const h = find([...n.children.values()], path); if (h) return h; } return null; };
+  for (const w of list) {
+    for (let p = w.domain; p; p = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : null) {
+      const n = find(roots, p); if (n) n.count++;
+    }
+  }
+  const toArr = n => ({ name: n.name, path: n.path, count: n.count, children: [...n.children.values()].map(toArr) });
+  return roots.map(toArr);
+}
+
+function compute(list) {
+  const byStatus = {};
+  for (const s of STATUS) byStatus[s.name] = list.filter(w => w.status === s.name);
+  const rootCount = SETTINGS.rootTags.length;
+  return {
+    list, total: list.length, byStatus,
+    due: list.filter(isDue).sort(byDue),
+    stale: list.filter(isStale).sort((a, b) => silentDays(b) - silentDays(a)),
+    tree: buildTree(list),
+    rootCount,
+    rootLevel: rootCount > SETTINGS.hardCap ? 'over' : rootCount > SETTINGS.remindAt ? 'warn' : 'ok',
+    unfiled: list.filter(w => !w.domain),
+    recent: [...list].sort((a, b) => lastActivity(b) - lastActivity(a)).slice(0, 5),
+  };
+}
+
+/* 占比取整：用最大余数法，保证各行加起来正好 100% */
+function pctShares(counts) {
+  const total = counts.reduce((a, b) => a + b, 0);
+  if (!total) return counts.map(() => 0);
+  const raw = counts.map(n => n / total * 100), out = raw.map(Math.floor);
+  const order = raw.map((r, i) => [r - out[i], i]).sort((a, b) => b[0] - a[0]);
+  for (let k = 0, rest = 100 - out.reduce((a, b) => a + b, 0); k < rest; k++) out[order[k % order.length][1]]++;
+  return out;
+}
+
+/* 口径自洽校验：任何一条不成立，说明派生逻辑有问题 */
+function runChecks(c) {
+  const byRoot = Object.fromEntries(SETTINGS.rootTags.map(r => [r, 0]));
+  for (const w of c.list) { const r = rootOf(w.domain); if (r) byRoot[r]++; }
+  return [
+    { name: '各状态工作数之和 = 工作总数', ok: STATUS.reduce((a, s) => a + c.byStatus[s.name].length, 0) === c.total },
+    { name: '各域工作数之和 + 未归域 = 工作总数', ok: Object.values(byRoot).reduce((a, b) => a + b, 0) + c.unfiled.length === c.total },
+    { name: '域树各根的汇总数 = 该域工作数', ok: c.tree.every(r => r.count === byRoot[r.name]) },
+    { name: '待回顾 ⊆ 未完成', ok: c.due.every(w => w.status !== '完成') },
+    { name: '静默预警 ⊆ 进行中', ok: c.stale.every(w => w.status === '进行中') },
+  ];
+}
+
+/* ======== 5. 状态与路由 ======== */
+let works = seedWorks();
+const params = new URLSearchParams(location.search);
+let emptyMode = params.get('empty') === '1';
+let theme = params.get('theme') || localStorage.getItem('pd-theme') || 'dark';
+const state = { domain: 'ALL', expanded: new Set(SETTINGS.rootTags), creating: false, q: '', canBack: false, dirty: false };
+
+function parseHash() {
+  const h = decodeURIComponent(location.hash || '#/');
+  let m;
+  if ((m = h.match(/^#\/w\/(.+)$/))) return { view: 'work', id: m[1] };
+  if ((m = h.match(/^#\/s\/(.+)$/))) return { view: 'status', status: m[1] };
+  return { view: 'dashboard' };
+}
+const go = hash => { if (location.hash === hash) render(); else location.hash = hash; };
+window.addEventListener('hashchange', () => { state.canBack = true; render(); });
+
+const activeWorks = () => (emptyMode ? [] : works);
+const matchQ = w => !state.q || w.title.includes(state.q);
+const scopeName = () => (state.domain === 'ALL' ? '范围：全部工作' : state.domain === 'NONE' ? '范围：未归域' : `范围：域「${state.domain}」及下级`);
+const reviewText = w => (!w.review ? '未设置' : dueIn(w) < 0 ? `逾期 ${-dueIn(w)} 天` : dueIn(w) === 0 ? '今天' : `${dueIn(w)} 天后`);
+
+/* ======== 6. 渲染 ======== */
+function render() {
+  const route = parseHash();
+  const c = compute(activeWorks());
+  const sc = compute(c.list.filter(w => inDomain(w, state.domain)));
+  document.getElementById('brandStats').textContent = `工作 ${c.total} · 域 ${c.rootCount}${c.rootLevel !== 'ok' ? ' ⚠' : ''} · 待回顾 ${c.due.length} · 静默 ${c.stale.length}`;
+  renderTabs(c, route); renderTree(c); renderContext(c); renderBanner(); renderCheckline(c);
+  document.getElementById('btnTheme').textContent = theme === 'dark' ? '浅色' : '深色';
+  document.getElementById('btnEmpty').textContent = emptyMode ? '退出空态' : '空态示例';
+  const el = document.getElementById('content');
+  if (route.view === 'work') {
+    const w = works.find(x => x.id === route.id);
+    el.innerHTML = w ? viewWork(w) : emptyState('找不到这项工作', '', '<button class="link" data-action="back">返回</button>');
+  } else if (route.view === 'status') {
+    el.innerHTML = STATUS.some(s => s.name === route.status) ? viewStatus(route.status, sc) : emptyState('没有这个状态', '', '<button class="link" data-action="tab">回仪表盘</button>');
+  } else el.innerHTML = viewDashboard(sc);
+  el.scrollTop = 0;
+}
+
+function renderTabs(c, route) {
+  const on = v => (route.view === v ? ' on' : '');
+  document.getElementById('tabs').innerHTML =
+    `<button class="tab${on('dashboard')}" data-action="tab">仪表盘</button>` +
+    STATUS.map(s => `<button class="tab${route.view === 'status' && route.status === s.name ? ' on' : ''}" data-action="status" data-status="${s.name}">${s.name}<span class="n">${c.byStatus[s.name].length}</span></button>`).join('');
+}
+
+function treeNodeHtml(node) {
+  const open = state.expanded.has(node.path);
+  const kids = node.children.length ? `<ul class="${open ? '' : 'off'}">${node.children.map(treeNodeHtml).join('')}</ul>` : '';
+  return `<li><div class="tnode${state.domain === node.path ? ' sel' : ''}${node.count ? '' : ' zero'}" data-action="node" data-path="${esc(node.path)}">`
+    + `<button class="caret${open ? ' open' : ''}" data-action="caret" data-path="${esc(node.path)}"${node.children.length ? '' : ' disabled'} aria-label="展开或收起">▸</button>`
+    + `<span class="tname">${esc(node.name)}</span><span class="n">${node.count}</span></div>${kids}</li>`;
+}
+
+function renderTree(c) {
+  document.getElementById('domainCount').textContent = c.rootCount;
+  const hint = document.getElementById('domainHint');
+  hint.className = 'hint' + (c.rootLevel === 'warn' ? ' warn' : c.rootLevel === 'over' ? ' over' : '');
+  hint.textContent = c.rootLevel === 'warn' ? `已超 ${SETTINGS.remindAt}：考虑合并，或调整方向`
+    : c.rootLevel === 'over' ? `超过上限 ${SETTINGS.hardCap}：先合并再加`
+    : `提醒线 ${SETTINGS.remindAt} / 上限 ${SETTINGS.hardCap}`;
+  document.getElementById('tree').innerHTML =
+    `<div class="tnode${state.domain === 'ALL' ? ' sel' : ''}" data-action="node" data-path="ALL"><button class="caret" disabled>▸</button><span class="tname">全部工作</span><span class="n">${c.total}</span></div>`
+    + `<ul class="tree">${c.tree.map(treeNodeHtml).join('')}</ul>`
+    + `<div class="tnode unfiled${state.domain === 'NONE' ? ' sel' : ''}" data-action="node" data-path="NONE"><button class="caret" disabled>▸</button><span class="tname">未归域</span><span class="n">${c.unfiled.length}</span></div>`;
+}
+
+function renderContext(c) {
+  const item = (w, sub) => `<button class="ctx-i" data-action="open" data-id="${w.id}">${esc(w.title)}<span class="${isDue(w) && dueIn(w) < 0 ? 'over' : ''}">${sub}</span></button>`;
+  const none = t => `<div class="ctx-empty">${t}</div>`;
+  document.getElementById('context').innerHTML =
+    `<div class="side-title">今天</div><div class="today">${iso(TODAY)} 周${WEEK[TODAY.getDay()]}</div>`
+    + `<div class="ctx-sum">待回顾 <b class="${c.due.length ? 'over' : ''}">${c.due.length}</b> · 静默预警 <b class="${c.stale.length ? 'over' : ''}">${c.stale.length}</b></div>`
+    + `<div class="ctx-sec"><div class="ctx-t">待回顾</div>${c.due.length ? c.due.slice(0, 4).map(w => item(w, reviewText(w))).join('') : none('没有到期的回顾')}</div>`
+    + `<div class="ctx-sec"><div class="ctx-t">静默预警</div>${c.stale.length ? c.stale.slice(0, 4).map(w => item(w, `静默 ${silentDays(w)} 天`)).join('') : none('没有静默的进行中工作')}</div>`
+    + `<div class="ctx-sec"><div class="ctx-t">最近动静</div>${c.recent.length ? c.recent.map(w => item(w, `${ago(silentDays(w))} · ${w.status}`)).join('') : none('暂无')}</div>`
+    + `<div class="ctx-note">右栏恒为全库口径，不随左侧域筛选变化。</div>`;
+}
+
+function renderBanner() {
+  document.getElementById('banner').innerHTML = emptyMode
+    ? '<div class="banner">空态示例：模拟库里还没有任何工作时的样子。<button class="btn" data-action="empty">退出空态</button></div>'
+    : state.dirty ? '<div class="banner plain">演示数据已被修改。<button class="link" data-action="reset">重置演示数据</button></div>' : '';
+}
+
+function renderCheckline(c) {
+  document.getElementById('checkline').innerHTML = runChecks(c).map(x => `<span class="${x.ok ? 'ok' : 'bad'}">${x.name}</span>`).join('')
+    + '<span class="note">所有数字由文档字段实时派生 · 数据为合成样例</span>';
+}
+
+/* --- 通用片段 --- */
+const card = (title, sub, body) => `<div class="card"><div class="card-title">${title}</div>${sub ? `<div class="card-sub">${sub}</div>` : ''}${body}</div>`;
+const emptyState = (title, text, action = '') => `<div class="empty"><b>${title}</b>${text}${action ? `<div style="margin-top:8px">${action}</div>` : ''}</div>`;
+const mini = (label, value, cls) => `<div class="mini"><div class="mini-n ${cls}">${value}</div><div class="mini-l">${label}</div></div>`;
+
+function dist(title, items) {
+  const pct = pctShares(items.map(x => x[1]));
+  return card(title, '名称（数量）+ 比例条 + 百分比，占比合计 100%',
+    items.length ? items.map(([name, n], i) => `<div class="bar-row"><span>${esc(name)} <b>(${n})</b></span><span class="bar"><i style="width:${pct[i]}%"></i></span><span class="bar-pct">${pct[i]}%</span></div>`).join('')
+      : emptyState('暂无数据'));
+}
+
+function kpi(sc) {
+  return `<div class="kpi">${STATUS.map(s => `<button class="card k-${s.key}" data-action="status" data-status="${s.name}" title="查看全部「${s.name}」的工作">`
+    + `<div class="kpi-n">${sc.byStatus[s.name].length}</div><div class="kpi-l"><span class="dot d-${s.key}"></span>${s.name}</div></button>`).join('')}</div>`
+    + `<div class="scope">${scopeName()}；点卡片进入该状态的全部工作${state.domain !== 'ALL' ? ' <button class="link" data-action="clearFilter">清除域筛选</button>' : ''}</div>`;
+}
+
+function rowHtml(w) {
+  const r = ratio(w), sd = silentDays(w), d = dueIn(w), flags = [];
+  if (isDue(w)) flags.push(`<span class="flag${d < 0 ? ' over' : ' today'}">${d < 0 ? `逾期 ${-d} 天` : '今天回顾'}</span>`);
+  if (isStale(w)) flags.push(`<span class="flag stale">静默 ${sd} 天</span>`);
+  if (!w.domain) flags.push('<span class="flag">未归域</span>');
+  const prog = r ? `<span>${r.done}/${r.total}</span>` : w.children.length ? `<span>${w.children.length} 篇子文档</span>` : '';
+  return `<button class="row" data-action="open" data-id="${w.id}"><span class="dot d-${STATUS_KEY[w.status]}"></span>`
+    + `<span class="row-main"><span class="row-title">${esc(w.title)}</span>${w.next ? `<span class="row-next">下一步：${esc(w.next)}</span>` : ''}</span>`
+    + `<span class="row-side">${flags.join('')}${prog}<span class="pri p-${PRI_KEY[w.priority]}">${w.priority}</span><span class="ago">${ago(sd)}</span></span></button>`;
+}
+
+const groupHtml = (name, items) => `<div class="group"><div class="group-title">${esc(name)}<span class="n">${items.length}</span></div><div class="rows">${items.map(rowHtml).join('')}</div></div>`;
+
+function emptyFilterState() {
+  if (emptyMode) return emptyState('还没有工作', '建一篇文档并写上 <code>status: 选题</code>，它就会出现在这里。');
+  if (state.q) return emptyState(`没有标题包含「${esc(state.q)}」的工作`, '', '<button class="link" data-action="clearSearch">清除搜索</button>');
+  return emptyState('这个范围内没有工作', '换个域或状态看看。', state.domain !== 'ALL' ? '<button class="link" data-action="clearFilter">清除域筛选</button>' : '');
+}
+
+function workList(list, grouped) {
+  if (!list.length) return emptyFilterState();
+  if (!grouped) return `<div class="rows">${list.map(rowHtml).join('')}</div>`;
+  const parts = SETTINGS.rootTags.map(r => [r, list.filter(w => rootOf(w.domain) === r)]).filter(x => x[1].length);
+  const un = list.filter(w => !w.domain);
+  if (un.length) parts.push(['未归域', un]);
+  return parts.map(([name, items]) => groupHtml(name, items)).join('');
+}
+
+function listSection(list) {
+  return card(`${state.q ? `搜索「${esc(state.q)}」` : '工作列表'}<span class="n">${list.length}</span>`, `${scopeName()}；点标题看详情`,
+    (state.creating ? newForm() : '')
+    + `<input type="search" id="inSearch" placeholder="按标题筛选…" value="${esc(state.q)}"><div id="listBox">${workList(list, state.domain === 'ALL')}</div>`);
+}
+
+/* 新建议题：入口最轻，一个标题就是起点；没挂域标签的先进「未归域」 */
+const newForm = () => `<div class="newform"><input type="text" id="inTitle" placeholder="选题标题" value=""><button class="btn primary" data-action="create">创建为选题</button><button class="btn" data-action="cancelNew">取消</button></div>`;
+
+function createWork() {
+  const inp = document.getElementById('inTitle'), title = (inp.value || '').trim();
+  if (!title) { inp.focus(); return; }
+  const id = 'n' + Date.now();
+  works.push({ id, title, status: '选题', priority: '中', domain: null, next: '', review: null, lastActive: TODAY, checklist: [], children: [], sessions: [], result: null });
+  state.creating = false; state.dirty = true; state.q = '';
+  toast('已创建为「选题」。还没挂域标签，先归入未归域');
+  go('#/w/' + encodeURIComponent(id));
+}
+
+/* --- 仪表盘 --- */
+function viewDashboard(sc) {
+  const due = sc.due.filter(matchQ), stale = sc.stale.filter(matchQ);
+  const list = sc.list.filter(matchQ).sort(byList);
+  return kpi(sc)
+    + card(`待回顾<span class="n">${due.length}</span>`, '回顾日 ≤ 今天且未完成，按优先级排',
+      due.length ? `<table class="tbl"><thead><tr><th>工作</th><th>优先级</th><th>状态</th><th>回顾</th><th>下一步</th></tr></thead><tbody>`
+        + due.map(w => `<tr data-action="open" data-id="${w.id}"><td class="t">${esc(w.title)}</td><td><span class="pri p-${PRI_KEY[w.priority]}">${w.priority}</span></td><td>${w.status}</td>`
+          + `<td class="${dueIn(w) < 0 ? 'over' : ''}">${reviewText(w)}</td><td class="muted">${esc(w.next) || '—'}</td></tr>`).join('') + '</tbody></table>'
+        : emptyState('没有到期的回顾', '给工作设置「下次回顾」后，到期会出现在这里。'))
+    + card(`静默预警<span class="n">${stale.length}</span>`, `进行中且连续 ${SETTINGS.staleDays} 天没有动静`,
+      stale.length ? workList(stale, false) : emptyState('没有静默的进行中工作', '有动静（改文档、勾任务）就会重新计时。'))
+    + listSection(list);
+}
+
+/* --- 状态页 --- */
+function viewStatus(name, sc) {
+  const all = sc.list.filter(w => w.status === name), list = all.filter(matchQ);
+  const roots = new Set(all.map(w => rootOf(w.domain)).filter(Boolean)).size;
+  const minis = [mini('工作总数', all.length, 'g'), mini('高优先', all.filter(w => w.priority === '高').length, 'r'), mini('待回顾', all.filter(isDue).length, 'o'),
+    name === '进行中' ? mini('静默预警', all.filter(isStale).length, 'y') : name === '完成' ? mini('有成果', all.filter(w => w.result).length, 'g') : mini('涉及域', roots, '')];
+  const byDom = SETTINGS.rootTags.map(r => [r, all.filter(w => rootOf(w.domain) === r).length]).filter(x => x[1]);
+  const un = all.filter(w => !w.domain).length;
+  if (un) byDom.push(['未归域', un]);
+  return `<div class="page-head"><h2><span class="dot d-${STATUS_KEY[name]}"></span>${name}</h2><span class="muted">${scopeName()} · 共 ${all.length} 项</span>`
+    + (state.domain !== 'ALL' ? '<button class="link" data-action="clearFilter">清除域筛选</button>' : '') + '</div>'
+    + `<div class="minis">${minis.join('')}</div>`
+    + `<div class="two">${dist('按优先级分布', PRIORITY.map(p => [p.name, all.filter(w => w.priority === p.name).length]))}${dist('按域分布', byDom)}</div>`
+    + listSection(list);
+}
+
+/* --- 工作详情 --- */
+const sig = (label, value, cls = '', pct = null) => `<div class="sig"><div class="sig-l">${label}</div><div class="sig-v ${cls}">${value}</div>`
+  + (pct == null ? '' : `<span class="minibar"><i style="width:${pct}%"></i></span>`) + '</div>';
+
+function editBox(w) {
+  const seg = (field, cur, opts) => `<div class="seg">${opts.map(o => `<button class="seg-b${cur === o ? ' on' : ''}" data-action="set" data-id="${w.id}" data-field="${field}" data-value="${o}">${o}</button>`).join('')}</div>`;
+  return `<div class="edit"><div class="edit-title">简单修改（改完，全页统计立即重算）</div>`
+    + `<div class="edit-row"><span class="edit-l">状态</span>${seg('status', w.status, STATUS.map(s => s.name))}</div>`
+    + `<div class="edit-row"><span class="edit-l">优先级</span>${seg('priority', w.priority, PRIORITY.map(p => p.name))}</div>`
+    + `<div class="edit-row"><span class="edit-l">下一步</span><input type="text" id="inNext" value="${esc(w.next)}" placeholder="一句话：接下来做什么"><button class="btn" data-action="saveNext" data-id="${w.id}">保存</button></div>`
+    + `<div class="edit-row"><span class="edit-l">下次回顾</span><input type="date" id="inReview" value="${w.review ? iso(w.review) : ''}"><button class="btn" data-action="saveReview" data-id="${w.id}">保存</button><button class="btn" data-action="clearReview" data-id="${w.id}">清除</button></div>`
+    + `<div class="edit-row"><span class="edit-l">域</span><span class="muted">${w.domain ? esc(w.domain) : '未归域'} —— 改域 = 改文档上的域标签，在会话里说或用 tag-wrangler</span></div></div>`;
+}
+
+function frontmatter(w) {
+  const lines = ['---', `status: ${w.status}`, `priority: ${w.priority}`, 'tags:', w.domain ? `  - ${w.domain}` : '  - （未挂域标签）'];
+  if (w.next) lines.push(`next: "${w.next.replace(/"/g, '\\"')}"`);
+  if (w.review) lines.push(`review: ${iso(w.review)}`);
+  lines.push('---');
+  if (w.children.length) lines.push('', '# 子文档的 frontmatter 另写一行：', `parent: "[[${w.title}]]"`);
+  if (w.checklist.length) lines.push('', '# 主选题正文里的任务清单：', ...w.checklist.map(c => `- [${c.done ? 'x' : ' '}] ${c.t}`));
+  return lines.join('\n');
+}
+
+function viewWork(w) {
+  const r = ratio(w), sd = silentDays(w), d = dueIn(w), stale = isStale(w);
+  const pct = r ? Math.round(r.done / r.total * 100) : null;
+  const signals = sig('勾选率', r ? `${r.done}/${r.total}` : '无清单', '', pct)
+    + sig('最近动静', ago(sd), stale ? 'warn' : '')
+    + sig('下次回顾', reviewText(w), d != null && d < 0 ? 'over' : '')
+    + sig('子文档', `${w.children.length} 篇`)
+    + sig('会话', `${w.sessions.length} 个`);
+  return '<div class="crumb"><button class="link" data-action="back">← 返回</button></div>'
+    + `<div class="card"><div class="detail-head"><h1>${esc(w.title)}</h1><span class="chip st d-${STATUS_KEY[w.status]}">${w.status}</span>`
+    + `<span class="pri p-${PRI_KEY[w.priority]}">${w.priority}</span><span class="chip">${w.domain ? esc(w.domain) : '未归域'}</span></div>`
+    + (w.next ? `<div class="next"><b>下一步</b>${esc(w.next)}</div>` : '<div class="next none"><b>下一步</b>还没写。隔段时间回来接不上，往往就缺这一句。</div>')
+    + `<div class="signals">${signals}</div>`
+    + editBox(w) + '</div>'
+    + `<div class="two">${card('任务清单', '主选题正文里的 <code>- [ ]</code>，勾选率由它派生',
+        w.checklist.length ? `<div class="ratio"><span>${r.done}/${r.total}</span><span class="bar"><i style="width:${pct}%"></i></span></div>`
+          + `<ul class="checks">${w.checklist.map((c, i) => `<li><label><input type="checkbox" data-action="tick" data-id="${w.id}" data-index="${i}"${c.done ? ' checked' : ''}><span class="${c.done ? 'done' : ''}">${esc(c.t)}</span></label></li>`).join('')}</ul>`
+          : emptyState('没有任务清单', '能拆的长任务，在主选题正文里写 <code>- [ ]</code> 清单，勾选率会自动出现。'))
+      + card('子文档', 'frontmatter 写 <code>parent</code> 挂到本篇；不单独计状态',
+        w.children.length ? `<ul class="docs">${w.children.map(c => `<li><span>${esc(c.title)}</span><span>${ago(daysAgo(c.modified))}</span></li>`).join('')}</ul>`
+          : emptyState('还没有子文档', '相关或细化的文档挂上来，会一起计入「最近动静」。'))}</div>`
+    + (w.result ? card('成果', '「完成」要有证据：有成果，或已发布', esc(w.result)) : '')
+    + card(`会话<span class="n">${w.sessions.length}</span>`, '有会话的工作才列出；纯手工推进的工作没有会话，不影响任何展示',
+      w.sessions.length ? `<ul class="sess">${w.sessions.map(s => `<li><span><span class="agent">${esc(s.agent)}</span> <span class="goal">${esc(s.goal)}</span></span><span>${ago(daysAgo(s.date))}</span></li>`).join('')}</ul>`
+        : emptyState('没有会话', ''))
+    + `<details class="card"><summary>查看这篇主选题在文档里的样子</summary><pre class="fm">${esc(frontmatter(w))}</pre></details>`;
+}
+
+/* ======== 7. 交互 ======== */
+let toastTimer;
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+function changed(w, msg) { w.lastActive = TODAY; state.dirty = true; render(); toast(msg); }
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-action]');
+  if (!t) return;
+  const w = t.dataset.id ? works.find(x => x.id === t.dataset.id) : null;
+  switch (t.dataset.action) {
+    case 'tab': go('#/'); break;
+    case 'status': go('#/s/' + encodeURIComponent(t.dataset.status)); break;
+    case 'open': go('#/w/' + encodeURIComponent(t.dataset.id)); break;
+    case 'back': if (state.canBack) history.back(); else go('#/'); break;
+    case 'node': state.domain = t.dataset.path; state.q = ''; render(); break;
+    case 'caret': { const p = t.dataset.path; state.expanded.has(p) ? state.expanded.delete(p) : state.expanded.add(p); render(); break; }
+    case 'clearFilter': state.domain = 'ALL'; render(); break;
+    case 'clearSearch': state.q = ''; render(); break;
+    case 'theme': theme = theme === 'dark' ? 'light' : 'dark'; localStorage.setItem('pd-theme', theme); applyTheme(); render(); break;
+    case 'empty': emptyMode = !emptyMode; state.q = ''; toast(emptyMode ? '空态示例：已隐藏全部工作' : '已恢复演示数据'); go('#/'); break;
+    case 'reset': works = seedWorks(); state.dirty = false; go('#/'); toast('演示数据已重置'); break;
+    case 'new': state.creating = true; render(); { const i = document.getElementById('inTitle'); if (i) i.focus(); break; }
+    case 'create': createWork(); break;
+    case 'cancelNew': state.creating = false; render(); break;
+    case 'set': if (w) { w[t.dataset.field] = t.dataset.value; changed(w, `已改为「${t.dataset.value}」，统计已重算`); } break;
+    case 'saveNext': if (w) changed(w, '下一步已保存'); break;
+    case 'saveReview': if (w) { const v = document.getElementById('inReview').value; w.review = v ? new Date(v + 'T00:00:00') : null; changed(w, v ? '下次回顾已保存' : '下次回顾已清除'); } break;
+    case 'clearReview': if (w) { w.review = null; changed(w, '下次回顾已清除'); } break;
+    case 'tick': break; // 勾选在 change 事件里处理
+  }
+});
+
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.matches('input[data-action="tick"]')) {
+    const w = works.find(x => x.id === t.dataset.id);
+    if (w) { w.checklist[+t.dataset.index].done = t.checked; changed(w, t.checked ? '已勾选，勾选率已更新' : '已取消勾选'); }
+  } else if (t.id === 'inNext') {
+    const id = document.querySelector('[data-action="saveNext"]').dataset.id, w = works.find(x => x.id === id);
+    if (w) { w.next = t.value.trim(); changed(w, '下一步已保存'); }
+  }
+});
+
+document.addEventListener('input', e => {
+  if (e.target.id !== 'inSearch') return;
+  state.q = e.target.value.trim();
+  const c = compute(activeWorks());
+  const sc = compute(c.list.filter(w => inDomain(w, state.domain)));
+  const route = parseHash();
+  const list = (route.view === 'status' ? sc.list.filter(w => w.status === route.status) : sc.list).filter(matchQ).sort(byList);
+  document.getElementById('listBox').innerHTML = workList(list, route.view !== 'status' && state.domain === 'ALL');
+});
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.id === 'inTitle') { e.preventDefault(); createWork(); return; }
+  if (e.key === 'Escape' && parseHash().view === 'work' && !e.target.matches('input')) { if (state.canBack) history.back(); else go('#/'); }
+});
+
+function applyTheme() { document.documentElement.className = 'theme-' + (theme === 'light' ? 'light' : 'dark'); }
+
+/* ======== 8. 自检：加 ?selftest=1 打开时运行，结果写进页面标题和 #selftest ======== */
+function selfTest() {
+  const c = compute(seedWorks()), by = Object.fromEntries(c.list.map(w => [w.id, w])), res = [];
+  const t = (name, cond) => res.push(`${cond ? 'PASS' : 'FAIL'}  ${name}`);
+  const treeCount = root => { const r = c.tree.find(x => x.name === root); return r ? r.count : -1; };
+  t('工作总数 = 9', c.total === 9);
+  t('选题 2 / 进行中 5 / 搁置 1 / 完成 1', c.byStatus['选题'].length === 2 && c.byStatus['进行中'].length === 5 && c.byStatus['搁置'].length === 1 && c.byStatus['完成'].length === 1);
+  t('待回顾 = 3', c.due.length === 3);
+  t('待回顾顺序：高 → 中 → 低', c.due.map(w => w.priority).join('') === '高中低');
+  t('静默预警 = 1（NAS 清理，21 天）', c.stale.length === 1 && c.stale[0].id === 'w3' && silentDays(by.w3) === 21);
+  t('域根 7 个，触发「已超 6」', c.rootCount === 7 && c.rootLevel === 'warn');
+  t('域树汇总：知识管理 2、编程 2、家庭资料 0', treeCount('知识管理') === 2 && treeCount('编程') === 2 && treeCount('家庭资料') === 0);
+  t('未归域 = 1', c.unfiled.length === 1);
+  const r4 = ratio(by.w4);
+  t('勾选率：Python 学习 2/8', !!r4 && r4.done === 2 && r4.total === 8);
+  t('没有清单的工作，勾选率为空', ratio(by.w2) === null);
+  t('子文档的修改时间计入最近动静', silentDays(by.w3) === 21 && silentDays(by.w7) === 30);
+  t('域筛选：编程（含下级）= 2 项', compute(c.list.filter(w => inDomain(w, '编程'))).total === 2);
+  t('占比取整后合计 100%', pctShares([2, 5, 1, 1]).reduce((a, b) => a + b, 0) === 100 && pctShares([1, 1, 1]).reduce((a, b) => a + b, 0) === 100);
+  t('口径校验全部通过', runChecks(c).every(x => x.ok));
+  const fail = res.filter(x => x.startsWith('FAIL')).length;
+  const text = `SELFTEST ${fail ? 'FAIL' : 'PASS'} ${res.length - fail}/${res.length}\n${res.join('\n')}`;
+  document.getElementById('selftest').textContent = text;
+  document.title = fail ? `SELFTEST FAIL ${fail}` : 'SELFTEST PASS';
+  console.log(text);
+}
+
+applyTheme();
+render();
+if (params.get('selftest') === '1') selfTest();
+</script>
+</body>
+</html>

@@ -1,0 +1,351 @@
+/**
+ * ProgressDeck 的纯派生层。
+ * 不依赖 Obsidian，页面上所有数字都从这里算出来，没有手填统计。
+ */
+
+export type StatusName = '选题' | '进行中' | '搁置' | '完成';
+export type PriorityName = '高' | '中' | '低';
+
+export interface StatusDef {
+	name: StatusName;
+	key: string;
+}
+
+export const STATUS: readonly StatusDef[] = [
+	{ name: '选题', key: 'topic' },
+	{ name: '进行中', key: 'active' },
+	{ name: '搁置', key: 'hold' },
+	{ name: '完成', key: 'done' },
+];
+
+export interface PriorityDef {
+	name: PriorityName;
+	key: string;
+}
+
+export const PRIORITIES: readonly PriorityDef[] = [
+	{ name: '高', key: 'high' },
+	{ name: '中', key: 'mid' },
+	{ name: '低', key: 'low' },
+];
+
+const STATUS_SET = new Set<string>(STATUS.map(s => s.name));
+const PRIORITY_SET = new Set<string>(PRIORITIES.map(p => p.name));
+
+/** 只有这四档才算状态；取值不在这里的文档不会被当成工作。 */
+export function isStatus(value: unknown): value is StatusName {
+	return typeof value === 'string' && STATUS_SET.has(value.trim());
+}
+
+export function isPriority(value: unknown): value is PriorityName {
+	return typeof value === 'string' && PRIORITY_SET.has(value.trim());
+}
+
+export function statusKey(name: string): string {
+	return STATUS.find(s => s.name === name)?.key ?? 'topic';
+}
+
+export function priorityKey(name: string): string {
+	return PRIORITIES.find(p => p.name === name)?.key ?? 'mid';
+}
+
+export const DEFAULT_PRIORITY: PriorityName = '中';
+
+export interface CheckItem {
+	text: string;
+	done: boolean;
+}
+
+export interface ChildDoc {
+	path: string;
+	title: string;
+	mtime: number;
+}
+
+/** 一项工作 = 一篇主选题文档。 */
+export interface Work {
+	path: string;
+	title: string;
+	status: StatusName;
+	priority: PriorityName;
+	/** domain 字段值（域路径，斜杠分级；不带 #）；未填为 null = 未归域 */
+	domain: string | null;
+	/** 是否已打 #Archive（已消化标记）；与 status 独立，见方案「术语与概念体系」 */
+	archived: boolean;
+	next: string;
+	review: Date | null;
+	mtime: number;
+	checklist: CheckItem[];
+	children: ChildDoc[];
+}
+
+export interface Settings {
+	/** 域根清单：只有根在这里的嵌套标签才算域标签 */
+	rootTags: string[];
+	/** 域根提醒线：超过就提示合并或调整方向 */
+	remindAt: number;
+	/** 域根上限 */
+	hardCap: number;
+	/** 静默阈值（天） */
+	staleDays: number;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+	rootTags: [],
+	remindAt: 6,
+	hardCap: 8,
+	staleDays: 14,
+};
+
+/** 插件从库里读出的一轮数据，交给视图去算、去画。 */
+export interface Snapshot {
+	works: Work[];
+	/** 全部工作用到的域路径（域树的下级由此生长） */
+	domainPaths: string[];
+	builtAt: number;
+}
+
+/* ---------- 日期 ---------- */
+
+export const DAY = 86400000;
+
+export function startOfDay(t: number | Date): Date {
+	const d = new Date(t);
+	d.setHours(0, 0, 0, 0);
+	return d;
+}
+
+/** from 到 to 相隔几个日历日，to 在后为正。按本地日历日算，不受夏令时影响。 */
+export function calendarDays(from: Date, to: Date): number {
+	return Math.round((startOfDay(to).getTime() - startOfDay(from).getTime()) / DAY);
+}
+
+export function formatDate(d: Date): string {
+	const pad = (n: number) => String(n).padStart(2, '0');
+	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/* ---------- 单项工作的派生信号 ---------- */
+
+export function rootOf(domain: string | null): string | null {
+	return domain ? domain.split('/')[0] : null;
+}
+
+export function lastActivity(w: Work): number {
+	return Math.max(w.mtime, ...w.children.map(c => c.mtime));
+}
+
+/** 静默天数：主选题和子文档里最近的一次修改，距今天数。 */
+export function silentDays(w: Work, today: Date): number {
+	return calendarDays(new Date(lastActivity(w)), today);
+}
+
+export function checklistRatio(w: Work): { done: number; total: number } | null {
+	const total = w.checklist.length;
+	return total ? { done: w.checklist.filter(c => c.done).length, total } : null;
+}
+
+/** 距回顾日还差几天：负数 = 已逾期，0 = 今天，null = 未设置。 */
+export function dueIn(w: Work, today: Date): number | null {
+	return w.review ? calendarDays(today, w.review) : null;
+}
+
+/** 待回顾：回顾日 ≤ 今天且未完成。 */
+export function isDue(w: Work, today: Date): boolean {
+	if (!w.review || w.status === '完成') return false;
+	return dueIn(w, today)! <= 0;
+}
+
+/** 静默预警：进行中且连续 N 天没有动静。 */
+export function isStale(w: Work, today: Date, staleDays: number): boolean {
+	return w.status === '进行中' && silentDays(w, today) >= staleDays;
+}
+
+export function inDomain(w: Work, node: string): boolean {
+	if (node === 'ALL') return true;
+	if (node === 'NONE') return !w.domain;
+	const domain = (w.domain ?? '').toLowerCase();
+	const target = node.toLowerCase();
+	return domain === target || domain.startsWith(target + '/');
+}
+
+/* ---------- 排序 ---------- */
+
+const statusRank = (s: string) => STATUS.findIndex(x => x.name === s);
+const priorityRank = (p: string) => PRIORITIES.findIndex(x => x.name === p);
+const byTitle = (a: Work, b: Work) => a.title.localeCompare(b.title, 'zh');
+
+/** 待回顾的顺序：优先级高的在前，同级按回顾日早的在前。 */
+export function byDue(a: Work, b: Work, today: Date): number {
+	const da = dueIn(a, today);
+	const db = dueIn(b, today);
+	return priorityRank(a.priority) - priorityRank(b.priority)
+		|| (da ?? Infinity) - (db ?? Infinity)
+		|| byTitle(a, b);
+}
+
+/** 工作列表的顺序：状态、优先级、回顾日、标题。 */
+export function byList(a: Work, b: Work, today: Date): number {
+	const da = dueIn(a, today);
+	const db = dueIn(b, today);
+	return statusRank(a.status) - statusRank(b.status)
+		|| priorityRank(a.priority) - priorityRank(b.priority)
+		|| (da ?? Infinity) - (db ?? Infinity)
+		|| byTitle(a, b);
+}
+
+/* ---------- 域树 ---------- */
+
+export interface TreeNode {
+	name: string;
+	path: string;
+	/** 挂在该节点及其下级的工作数 */
+	count: number;
+	children: TreeNode[];
+}
+
+/**
+ * 域树由各工作的 domain 值长出来：根来自设置里的域根清单，下级来自工作的域路径。
+ * 比较不分大小写；节点显示第一次出现的写法。
+ */
+export function buildTree(allPaths: readonly string[], rootTags: readonly string[], works: readonly Work[]): TreeNode[] {
+	const mk = (name: string, path: string): TreeNode => ({ name, path, count: 0, children: [] });
+	const roots: TreeNode[] = [];
+	for (const root of rootTags) {
+		const name = root.trim().replace(/^#/, '');
+		if (name && !roots.some(r => r.name.toLowerCase() === name.toLowerCase())) {
+			// 显示写法优先用已有域路径里这个根的写法，没有就按设置里的写法
+			const canonical = allPaths.map(t => t.replace(/^#/, '').split('/')[0]).find(t => t.toLowerCase() === name.toLowerCase());
+			roots.push(mk(canonical ?? name, name));
+		}
+	}
+	const childOf = (node: TreeNode, name: string, path: string): TreeNode => {
+		let hit = node.children.find(c => c.path.toLowerCase() === path.toLowerCase());
+		if (!hit) {
+			hit = mk(name, path);
+			node.children.push(hit);
+		}
+		return hit;
+	};
+	// 下级分支只从各工作用到的域路径生长
+	for (const w of works) {
+		if (!w.domain) continue;
+		const parts = w.domain.replace(/^#/, '').split('/').filter(Boolean);
+		let node = roots.find(r => r.name.toLowerCase() === parts[0]?.toLowerCase());
+		if (!node) continue;
+		for (let i = 1; i < parts.length; i++) {
+			node = childOf(node, parts[i], parts.slice(0, i + 1).join('/'));
+		}
+	}
+	const find = (nodes: TreeNode[], path: string): TreeNode | null => {
+		for (const n of nodes) {
+			if (n.path.toLowerCase() === path.toLowerCase()) return n;
+			const hit = find(n.children, path);
+			if (hit) return hit;
+		}
+		return null;
+	};
+	for (const w of works) {
+		for (let p = w.domain; p; p = p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : null) {
+			const n = find(roots, p);
+			if (n) n.count++;
+		}
+	}
+	return roots;
+}
+
+/* ---------- 汇总 ---------- */
+
+export interface ComputeOptions {
+	today: Date;
+	rootTags: readonly string[];
+	/** 各工作用到的域路径；域树的下级由此生长 */
+	domainPaths: readonly string[];
+	remindAt: number;
+	hardCap: number;
+	staleDays: number;
+}
+
+export interface Computed {
+	works: Work[];
+	total: number;
+	byStatus: Record<StatusName, Work[]>;
+	due: Work[];
+	stale: Work[];
+	/** 异常态：完成却没打 #Archive，提示补打或补消化 */
+	unarchived: Work[];
+	tree: TreeNode[];
+	rootCount: number;
+	rootLevel: 'ok' | 'warn' | 'over';
+	unfiled: Work[];
+	recent: Work[];
+	opts: ComputeOptions;
+}
+
+export function compute(works: readonly Work[], opts: ComputeOptions): Computed {
+	const list = [...works];
+	const byStatus = {} as Record<StatusName, Work[]>;
+	for (const s of STATUS) byStatus[s.name] = list.filter(w => w.status === s.name);
+	const tree = buildTree(opts.domainPaths, opts.rootTags, list);
+	const rootCount = tree.length;
+	return {
+		works: list,
+		total: list.length,
+		byStatus,
+		due: list.filter(w => isDue(w, opts.today)).sort((a, b) => byDue(a, b, opts.today)),
+		stale: list.filter(w => isStale(w, opts.today, opts.staleDays)).sort((a, b) => silentDays(b, opts.today) - silentDays(a, opts.today)),
+		// 异常态只看主选题本身；按修改时间倒序
+		unarchived: list.filter(w => w.status === '完成' && !w.archived).sort((a, b) => b.mtime - a.mtime),
+		tree,
+		rootCount,
+		rootLevel: rootCount > opts.hardCap ? 'over' : rootCount > opts.remindAt ? 'warn' : 'ok',
+		unfiled: list.filter(w => !w.domain),
+		recent: [...list].sort((a, b) => lastActivity(b) - lastActivity(a)).slice(0, 5),
+		opts,
+	};
+}
+
+/** 占比取整：用最大余数法，保证各行加起来正好 100%。 */
+export function pctShares(counts: readonly number[]): number[] {
+	const total = counts.reduce((a, b) => a + b, 0);
+	if (!total) return counts.map(() => 0);
+	const raw = counts.map(n => (n / total) * 100);
+	const out = raw.map(Math.floor);
+	const order = raw.map((r, i) => [r - out[i], i] as const).sort((a, b) => b[0] - a[0]);
+	for (let k = 0, rest = 100 - out.reduce((a, b) => a + b, 0); k < rest; k++) {
+		out[order[k % order.length][1]]++;
+	}
+	return out;
+}
+
+export interface Check {
+	name: string;
+	ok: boolean;
+}
+
+/** 口径自洽校验：任何一条不成立，说明派生逻辑有问题。 */
+export function runChecks(c: Computed): Check[] {
+	const byRoot = new Map<string, number>(c.opts.rootTags.map(r => [r.toLowerCase(), 0]));
+	for (const w of c.works) {
+		const root = rootOf(w.domain);
+		if (root) byRoot.set(root.toLowerCase(), (byRoot.get(root.toLowerCase()) ?? 0) + 1);
+	}
+	let rootSum = 0;
+	byRoot.forEach(n => (rootSum += n));
+	return [
+		{
+			name: '各状态工作数之和 = 工作总数',
+			ok: STATUS.reduce((a, s) => a + c.byStatus[s.name].length, 0) === c.total,
+		},
+		{
+			name: '各域工作数之和 + 未归域 = 工作总数',
+			ok: rootSum + c.unfiled.length === c.total,
+		},
+		{
+			name: '域树各根的汇总数 = 该域工作数',
+			ok: c.tree.every(r => r.count === (byRoot.get(r.name.toLowerCase()) ?? 0)),
+		},
+		{ name: '待回顾 ⊆ 未完成', ok: c.due.every(w => w.status !== '完成') },
+		{ name: '静默预警 ⊆ 进行中', ok: c.stale.every(w => w.status === '进行中') },
+	];
+}

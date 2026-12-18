@@ -1,0 +1,27 @@
+{
+	"name": "progressdeck",
+	"version": "0.3.9",
+	"description": "Obsidian 插件：学习、研究工作的进展驾驶舱",
+	"main": "main.js",
+	"private": true,
+	"scripts": {
+		"dev": "node esbuild.config.mjs",
+		"build": "tsc -noEmit -skipLibCheck && tsc -noEmit -skipLibCheck -p tsconfig.test.json && node esbuild.config.mjs production",
+		"test": "node scripts/test.mjs",
+		"install:vault": "npm run build && node scripts/install.mjs"
+	},
+	"keywords": [
+		"obsidian",
+		"obsidian-plugin",
+		"progress",
+		"dashboard"
+	],
+	"devDependencies": {
+		"@types/node": "^26.6.12",
+		"builtin-modules": "^3.3.0",
+		"esbuild": "^0.28.2",
+		"obsidian": "^1.16.0",
+		"tslib": "^2.9.1",
+		"typescript": "^7.0.2"
+	}
+}

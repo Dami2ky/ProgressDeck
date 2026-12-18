@@ -1,0 +1,253 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+	buildTree,
+	byDue,
+	byList,
+	calendarDays,
+	checklistRatio,
+	Computed,
+	compute,
+	inDomain,
+	isPriority,
+	isStatus,
+	pctShares,
+	runChecks,
+	silentDays,
+	Work,
+} from '../src/model';
+
+const today = new Date(2026, 11, 16);
+const at = (daysAgo: number) => new Date(2026, 11, 16 - daysAgo).getTime();
+const inDays = (n: number) => new Date(2026, 11, 16 + n);
+const checks = (done: number, total: number) =>
+	Array.from({ length: total }, (_, i) => ({ text: `任务 ${i + 1}`, done: i < done }));
+const kids = (...days: number[]) => days.map((d, i) => ({ path: `child-${i}`, title: `子文档 ${i}`, mtime: at(d) }));
+
+function work(partial: Partial<Work> & { path: string }): Work {
+	return {
+		status: '进行中',
+		priority: '中',
+		domain: null,
+		archived: false,
+		next: '',
+		review: null,
+		mtime: at(1),
+		checklist: [],
+		children: [],
+		...partial,
+		title: partial.title ?? partial.path,
+	};
+}
+
+const d = (domain: string) => ({ domain });
+
+/** 与 P0 演示相同的 9 项合成工作，覆盖四个状态、有无清单、有无子文档、未归域。 */
+const works: Work[] = [
+	work({ path: 'w1', status: '进行中', priority: '高', ...d('AIagent/多Agent协同'), review: inDays(0), mtime: at(1), checklist: checks(3, 5), children: kids(1, 4) }),
+	work({ path: 'w2', status: '进行中', priority: '中', ...d('Obsidian/插件'), review: inDays(-3), mtime: at(2) }),
+	work({ path: 'w3', status: '进行中', priority: '高', ...d('NAS与资料/去重'), review: inDays(5), mtime: at(21), checklist: checks(1, 4), children: kids(21, 22, 25) }),
+	work({ path: 'w4', status: '进行中', priority: '中', ...d('编程/Python'), review: inDays(2), mtime: at(4), checklist: checks(2, 8), children: kids(4) }),
+	work({ path: 'w5', status: '进行中', priority: '低', ...d('编程/TypeScript'), review: inDays(-1), mtime: at(9) }),
+	work({ path: 'w6', status: '选题', priority: '中', ...d('知识管理/标签体系'), mtime: at(12) }),
+	work({ path: 'w7', status: '完成', priority: '中', ...d('知识管理/笔记规范'), mtime: at(30), checklist: checks(4, 4), children: kids(32, 30) }),
+	work({ path: 'w8', status: '搁置', priority: '低', ...d('自动化/脚本'), review: inDays(10), mtime: at(25), children: kids(25) }),
+	work({ path: 'w9', status: '选题', priority: '低', mtime: at(2) }),
+];
+
+const ROOTS = ['AIagent', 'Obsidian', 'NAS与资料', '知识管理', '自动化', '编程', '家庭资料'];
+const ALL_TAGS = [
+	'AIagent', 'AIagent/多Agent协同', 'AIagent/技能系统', 'AIagent/记忆管理',
+	'Obsidian', 'Obsidian/插件', 'Obsidian/信息架构',
+	'NAS与资料', 'NAS与资料/去重',
+	'知识管理', '知识管理/标签体系', '知识管理/笔记规范',
+	'自动化', '自动化/脚本',
+	'编程', '编程/Python', '编程/TypeScript',
+	'家庭资料',
+];
+const opts = { today, rootTags: ROOTS, domainPaths: ALL_TAGS, remindAt: 6, hardCap: 8, staleDays: 14 };
+const by = Object.fromEntries(works.map(w => [w.path, w]));
+
+test('状态与优先级只认枚举里的值', () => {
+	assert.equal(isStatus('进行中'), true);
+	assert.equal(isStatus(' 进行中 '), true);
+	assert.equal(isStatus('已完成'), false);
+	assert.equal(isStatus('in-progress'), false);
+	assert.equal(isStatus(2), false);
+	assert.equal(isPriority('高'), true);
+	assert.equal(isPriority('紧急'), false);
+});
+
+test('日历日差不受时刻影响', () => {
+	assert.equal(calendarDays(new Date(2026, 11, 15), new Date(2026, 11, 16)), 1);
+	assert.equal(calendarDays(new Date(2026, 11, 15, 23, 30), new Date(2026, 11, 16, 0, 30)), 1);
+	assert.equal(calendarDays(new Date(2026, 11, 16), new Date(2026, 11, 16)), 0);
+	assert.equal(calendarDays(new Date(2026, 11, 16), new Date(2026, 11, 10)), -6);
+});
+
+test('静默天数取主选题和子文档里最近的一次修改', () => {
+	const c = compute(works, opts);
+	assert.equal(silentDays(by.w1, today), 1);
+	assert.equal(silentDays(by.w3, today), 21); // 子文档 21、22、25 天前，都不比主选题新
+	assert.equal(silentDays(by.w7, today), 30);
+	assert.equal(c.works.length, 9);
+});
+
+test('各状态工作数之和等于总数', () => {
+	const c = compute(works, opts);
+	assert.equal(c.total, 9);
+	assert.deepEqual(
+		Object.fromEntries(Object.entries(c.byStatus).map(([k, v]) => [k, v.length])),
+		{ 选题: 2, 进行中: 5, 搁置: 1, 完成: 1 },
+	);
+});
+
+test('待回顾：回顾日 ≤ 今天且未完成，按优先级、回顾日排序', () => {
+	const c = compute(works, opts);
+	assert.deepEqual(c.due.map(w => w.path), ['w1', 'w2', 'w5']); // 高（今天）→ 中（逾期 3 天）→ 低（逾期 1 天）
+	assert.deepEqual(c.due.map(w => w.priority), ['高', '中', '低']);
+	assert.equal(c.due.some(w => w.status === '完成'), false);
+	assert.equal(c.due.some(w => w.path === 'w8'), false); // 10 天后才回顾
+	// 已完成的工作即使回顾日已过也不进待回顾
+	const done = compute([work({ path: 'x', status: '完成', review: inDays(-5) })], opts);
+	assert.equal(done.due.length, 0);
+	// 搁置的工作到了回顾日仍然要提醒
+	const held = compute([work({ path: 'y', status: '搁置', review: inDays(0) })], opts);
+	assert.equal(held.due.length, 1);
+});
+
+test('byDue 同优先级时回顾日早的在前，没有回顾日的排在后面', () => {
+	const list = [
+		work({ path: 'none', priority: '高' }),
+		work({ path: 'later', priority: '高', review: inDays(0) }),
+		work({ path: 'earlier', priority: '高', review: inDays(-9) }),
+	];
+	assert.deepEqual([...list].sort((a, b) => byDue(a, b, today)).map(w => w.path), ['earlier', 'later', 'none']);
+});
+
+test('byList 按状态、优先级、标题排', () => {
+	const list = [
+		work({ path: 'b', status: '进行中', priority: '低' }),
+		work({ path: 'a', status: '完成' }),
+		work({ path: 'd', status: '进行中', priority: '高' }),
+		work({ path: 'c', status: '选题', priority: '低' }),
+	];
+	assert.deepEqual([...list].sort((a, b) => byList(a, b, today)).map(w => w.path), ['c', 'd', 'b', 'a']);
+});
+
+test('静默预警只含进行中且达到阈值的工作', () => {
+	const c = compute(works, opts);
+	assert.deepEqual(c.stale.map(w => w.path), ['w3']);
+	assert.equal(c.stale.every(w => w.status === '进行中'), true);
+	// 搁置 25 天没有动静不算静默预警
+	assert.equal(c.stale.some(w => w.path === 'w8'), false);
+	// 阈值调低后，9 天没动静的 TypeScript 学习也进来
+	const looser = compute(works, { ...opts, staleDays: 9 });
+	assert.deepEqual(looser.stale.map(w => w.path), ['w3', 'w5']);
+});
+
+test('待补 #Archive：完成却没打标签才进，按修改时间倒序', () => {
+	const list = [
+		work({ path: 'a', status: '完成', mtime: at(2) }),
+		work({ path: 'b', status: '完成', archived: true, mtime: at(1) }),
+		work({ path: 'c', status: '进行中', mtime: at(0) }),
+		work({ path: 'd', status: '完成', mtime: at(9) }),
+	];
+	assert.deepEqual(compute(list, opts).unarchived.map(w => w.path), ['a', 'd']);
+	assert.equal(compute(list, opts).unarchived.every(w => w.status === '完成' && !w.archived), true);
+	// 进行中未消化是正常过渡，不算异常
+	assert.equal(compute([work({ path: 'x', status: '进行中' })], opts).unarchived.length, 0);
+	assert.equal(compute([work({ path: 'y', status: '完成', archived: true })], opts).unarchived.length, 0);
+});
+
+test('域根数量：6 个以内正常，7～8 个提醒，超过上限高亮', () => {
+	assert.equal(compute(works, opts).rootCount, 7);
+	assert.equal(compute(works, opts).rootLevel, 'warn');
+	assert.equal(compute(works, { ...opts, rootTags: ROOTS.slice(0, 6) }).rootLevel, 'ok');
+	assert.equal(compute(works, { ...opts, rootTags: [...ROOTS, '第八个'] }).rootLevel, 'warn'); // 正好 8 个还没超
+	assert.equal(compute(works, { ...opts, rootTags: [...ROOTS, '第八个', '第九个'] }).rootLevel, 'over');
+	assert.equal(compute(works, { ...opts, rootTags: [] }).rootLevel, 'ok');
+});
+
+test('域树由各工作的 domain 值长出来，数字汇总到各级', () => {
+	const tree = buildTree(ALL_TAGS, ROOTS, works);
+	const names = tree.map(r => r.name);
+	assert.deepEqual(names, ROOTS);
+	const countOf = (path: string, nodes = tree): number | null => {
+		for (const n of nodes) {
+			if (n.path.toLowerCase() === path.toLowerCase()) return n.count;
+			const hit = countOf(path, n.children);
+			if (hit !== null) return hit;
+		}
+		return null;
+	};
+	assert.equal(countOf('知识管理'), 2);
+	assert.equal(countOf('知识管理/标签体系'), 1);
+	assert.equal(countOf('编程'), 2);
+	assert.equal(countOf('编程/Python'), 1);
+	assert.equal(countOf('家庭资料'), 0);
+	// 下级分支只从工作用到的路径生长：没人用的路径不再出现
+	assert.equal(countOf('AIagent/技能系统'), null);
+	assert.equal(countOf('AIagent/记忆管理'), null);
+	// 不在根清单里的路径不算域
+	assert.equal(countOf('software/feishu'), null);
+});
+
+test('域树不分大小写，根的写法跟随库里的标签', () => {
+	const tree = buildTree(['aiagent/多agent协同', 'PKM'], ['AIagent', 'pkm'], [
+		work({ path: 'w', ...d('AIAGENT/多Agent协同') }),
+	]);
+	// 设置里写 AIagent、pkm；库里写的是 aiagent… 和 PKM，显示时用库里的写法
+	assert.deepEqual(tree.map(r => r.name), ['aiagent', 'PKM']);
+	assert.deepEqual(tree.map(r => r.path), ['AIagent', 'pkm']); // 路径仍是设置里的写法
+	assert.equal(tree[0].children[0].count, 1); // 工作上的大小写不同也能汇总进去
+	// 清单里重复的根只算一个
+	assert.equal(buildTree([], ['AIagent', 'aiagent', ' '], []).length, 1);
+	// 库里没有的根也照样显示
+	assert.deepEqual(buildTree([], ['全新的根'], []).map(r => r.name), ['全新的根']);
+});
+
+test('域筛选包含下级，且不分大小写', () => {
+	assert.equal(inDomain(by.w4, 'ALL'), true);
+	assert.equal(inDomain(by.w9, 'NONE'), true);
+	assert.equal(inDomain(by.w4, 'NONE'), false);
+	assert.equal(inDomain(by.w4, '编程'), true);
+	assert.equal(inDomain(by.w4, 'python'), false);
+	assert.equal(inDomain(by.w5, '编程/TypeScript'), true);
+	assert.equal(inDomain(work({ path: 'w', ...d('AIAGENT/x') }), 'AIagent'), true);
+	const scoped = compute(works.filter(w => inDomain(w, '编程')), opts);
+	assert.equal(scoped.total, 2);
+});
+
+test('未归域的工作单独成桶', () => {
+	const c = compute(works, opts);
+	assert.deepEqual(c.unfiled.map(w => w.path), ['w9']);
+});
+
+test('勾选率由清单派生，没有清单时为空', () => {
+	assert.deepEqual(checklistRatio(by.w4), { done: 2, total: 8 });
+	assert.deepEqual(checklistRatio(by.w7), { done: 4, total: 4 });
+	assert.equal(checklistRatio(by.w2), null);
+});
+
+test('占比取整后合计正好 100%', () => {
+	assert.deepEqual(pctShares([2, 5, 1, 1]), [22, 56, 11, 11]); // 22.22 55.56 11.11 11.11，小数部分最大的那个进位
+	assert.equal(pctShares([1, 1, 1]).reduce((a, b) => a + b, 0), 100);
+	assert.deepEqual(pctShares([1, 1, 1]), [34, 33, 33]);
+	assert.equal(pctShares([1, 1, 1, 1, 1, 1]).reduce((a, b) => a + b, 0), 100);
+	assert.deepEqual(pctShares([0, 0]), [0, 0]);
+});
+
+test('口径自洽校验全部通过，数据对不上时能发现', () => {
+	assert.equal(runChecks(compute(works, opts)).every(x => x.ok), true);
+	assert.equal(runChecks(compute([], opts)).every(x => x.ok), true);
+	const broken = { ...compute(works, opts), total: 99 } as Computed;
+	assert.equal(runChecks(broken).some(x => !x.ok), true);
+	const misplaced = { ...compute(works, opts), unfiled: [] } as Computed;
+	assert.equal(runChecks(misplaced).some(x => !x.ok), true);
+});
+
+test('最近动静按修改时间倒序取前 5', () => {
+	// 1 天前 w1；2 天前 w2、w9（并列时保持读入顺序）；4 天前 w4；9 天前 w5
+	assert.deepEqual(compute(works, opts).recent.map(w => w.path), ['w1', 'w2', 'w9', 'w4', 'w5']);
+});
