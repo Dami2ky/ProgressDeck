@@ -6,21 +6,21 @@ const ROW = [
 	'植物养护技术',
 	['ZCode'],
 	['活跃'],
-	'[技术资料/养护相关/养护标准与手册工作说明.md](obsidian://open?vault=VaultRain&file=%E6%8A%80%E6%9C%AF%E8%B5%84%E6%96%99/%E5%85%BB%E6%8A%A4%E7%9B%B8%E5%85%B3/%E5%85%BB%E6%8A%A4%E6%A0%87%E5%87%86%E4%B8%8E%E6%89%8B%E5%86%8C%E5%B7%A5%E4%BD%9C%E8%AF%B4%E6%98%8E.md)',
+	'[docs/工作说明.md](obsidian://open?vault=TestVault&file=docs%2F%E5%B7%A5%E4%BD%9C%E8%AF%B4%E6%98%8E.md)',
 	null,
 	'sess_b5ff5018-bc6e-462d-a920-858d7dfb9582',
 ];
 
 test('pathFromObsidianUrl：file 参数已解码；非 obsidian 链接返回 null', () => {
-	assert.equal(pathFromObsidianUrl('obsidian://open?vault=VaultDamien&file=2.1.%E5%85%AC%E5%8F%B8/%E5%AE%A1%E6%89%B9%E6%B5%81.md'), '2.1.公司/审批流.md');
+	assert.equal(pathFromObsidianUrl('obsidian://open?vault=TestVault&file=docs%2F%E5%AE%A1%E6%89%B9%E6%B5%81.md'), 'docs/审批流.md');
 	assert.equal(pathFromObsidianUrl('https://lq3vrkcq13x.feishu.cn/wiki/xxx'), null);
 	assert.equal(pathFromObsidianUrl('obsidian://open?vault=X'), null);
 });
 
 test('parseMdLink：markdown 链接拆出文字与 URL', () => {
-	const m = parseMdLink('[2.1.公司/审批流台账.md](obsidian://open?vault=VaultDamien&file=2.1.公司%2F审批流台账.md)')!;
-	assert.equal(m.text, '2.1.公司/审批流台账.md');
-	assert.ok(m.url.startsWith('obsidian://open?vault=VaultDamien'));
+	const m = parseMdLink('[docs/审批流台账.md](obsidian://open?vault=TestVault&file=docs%2F%E5%AE%A1%E6%89%B9%E6%B5%81%E5%8F%B0%E8%B4%A6.md)')!;
+	assert.equal(m.text, 'docs/审批流台账.md');
+	assert.ok(m.url.startsWith('obsidian://open?vault=TestVault'));
 	assert.equal(parseMdLink(null), null);
 	assert.equal(parseMdLink('纯文本'), null);
 });
@@ -39,7 +39,7 @@ test('parseRecordList：矩阵按投影列序解析，单选取第一个，跨�
 		name: '植物养护技术',
 		assistant: 'ZCode',
 		status: '活跃',
-		archivedPath: '技术资料/养护相关/养护标准与手册工作说明.md',
+		archivedPath: 'docs/工作说明.md',
 		workPath: null,
 	});
 	assert.equal(r.sessions[1].archivedPath, null);

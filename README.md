@@ -1,43 +1,87 @@
-# ProgressDeck
+# ProgressDeck · 工作进展工作台
 
-Obsidian 插件：学习、研究工作的进展工作台。按状态、域、优先级跟进并行的工作，所有数字由文档字段实时派生。
+**English** | [中文](#中文)
 
-## 一篇文档怎样算「工作」
+ProgressDeck is a progress workbench plugin for Obsidian. It tracks your ongoing study & research **works** — each work is a note in your vault, the vault is the single source of truth, and every number on the workbench is derived from your documents in real time. Nothing is hand-filled.
 
-在属性（frontmatter）里写 `status`，取值为 `选题` / `进行中` / `搁置` / `完成` 之一的文档就是一项工作。其余属性可选：
+It is built for the real pain of running many parallel works at once: which work has moved, which has gone quiet, what the next step is — all on one dashboard.
 
-| 属性 | 作用 |
-|---|---|
-| `priority` | 高 / 中 / 低，缺省为中 |
-| `next` | 下一步：一句话 |
-| `review` | 下次回顾的日期，到期进「待回顾」 |
-| `parent` | 写在子文档上，指向它所属的主选题 |
-| `#Archive` | 已消化标记（标签）：打了表示已落档并整理消化、可被关联；status 为完成却没打，仪表盘会提示补打 |
-| `domain` | 域路径，斜杠分级（如 `PKM/信息流`），不填 = 未归域；域树的下级由它长出来 |
+## How a note becomes a work
 
-进展不手填：正文里的 `- [ ]` 清单算出勾选率，文档的修改时间算出静默天数。
+Write a `status` property on a note with one of the four stages: 选题 (topic) / 进行中 (active) / 搁置 (hold) / 完成 (done). Optional properties: `domain` (nested domain path), `priority`, `next`, `review`, `parent`. Checklists (`- [ ]`) in the note body become the completion ratio.
 
-状态 / 优先级 / 下一步 / 下次回顾 / 域也可以直接在工作台的详情页里改（下拉与输入框），改动写回文档属性；把工作行拖到左栏域树上即可改归属（有撤销提示）。
+## Features
 
-## 开发
+- **Dashboard** — KPI cards per status, three follow-up cards (due reviews / stale warnings / missing #Archive) that reorder by count, work list grouped by domain, search, and a consistency check line at the bottom
+- **Domain tree** — nested domain paths grow automatically from your works; file works by drag & drop (with undo), create sub-domains (two entries), rename a branch with batch rewrite
+- **In-place editing** — status / priority / domain dropdowns and next-step / review inputs on the detail page write straight back to the note properties
+- **Sorting, filtering, folding** — three sort modes, filter by domain tree or status tabs, collapsible cards and groups, responsive three-column → single-column layout
+- **Sessions (read-only)** — goal-guard sessions hang onto works via document anchors; a Feishu 「会话登记」 ledger can be attached through lark-cli. Both degrade gracefully: unavailable means hidden, nothing breaks
+- **Theme friendly** — only Obsidian theme variables, follows light/dark; container queries adapt to sidebars
+
+## Install
+
+- Download `main.js`, `manifest.json`, `styles.css` from Releases into `<vault>/.obsidian/plugins/progressdeck/`, then enable it in Community plugins
+- Or with BRAT: add this repository as a beta source
+
+## The Feishu ledger (optional, read-only)
+
+Fill four fields in the plugin settings (lark-cli path / base token / table id / profile) and ProgressDeck reads your 「会话登记」 table via lark-cli: user identity first, bot fallback, results cached for 10 minutes. The table is expected to contain 对话名称 / 助手 / 状态 / 落档文档 / 所属工作 / session ID. Leave anything empty or remove lark-cli and the workbench simply hides the Feishu rows.
+
+## Development
 
 ```bash
 npm install
-npm test                              # 单元测试
-npm run build                         # 类型检查 + 打包
-npm run install:vault -- <库路径>      # 构建并装进某个 Obsidian 库
+npm test          # 37 unit tests
+npm run build     # type check + bundle
+npm run install:vault -- <vault path>   # build & copy into a vault
 ```
 
-装到哪个配置目录：默认 `.obsidian/`；如果库把配置按设备分开放（库根下还有别的带 `plugins/` 的配置目录），就装到 `workspace.json` 最近被写过的那个，也就是本机正在用的。也可以用 `--config <目录>` 指定。装完要在 Obsidian 的第三方插件里启用一次。
+`demo/index.html` is the standalone design prototype (P0 archive); `src/goalGuardReader.ts` and `src/feishuReader.ts` implement the two session sources.
 
-## 目录
+## License
 
-- `main.ts` 插件入口
-- `src/model.ts` 纯派生层，页面上的数字都从这里算
-- `src/vaultReader.ts` 读库层，把文档变成「工作」
-- `src/templates.ts` 页面各区块的 HTML
-- `src/view.ts` 主视图与交互
-- `src/settings.ts` 设置页
-- `styles.css` 样式，只用 Obsidian 主题变量
-- `demo/` 独立的静态演示页（设计阶段的样稿）
-- `tests/` 单元测试
+[MIT](LICENSE)
+
+---
+
+## 中文
+
+ProgressDeck 是一个 Obsidian 工作进展工作台插件，用来跟进**并行进行的学习与研究工作**。每项工作就是库里的一篇文档——vault 是唯一真相源，工作台上的所有数字都由文档字段实时派生，没有手填统计。
+
+### 一篇文档怎样成为「工作」
+
+在属性里写 `status`（选题 / 进行中 / 搁置 / 完成）。可选：`domain`（域路径，斜杠分级）、`priority`（高/中/低）、`next`（下一步一句话）、`review`（下次回顾日期）、`parent`（挂到主选题）。正文里的 `- [ ]` 清单自动算出勾选率。
+
+### 功能
+
+- **仪表盘**：四个状态卡；待回顾 / 静默预警 / 待补 #Archive 三张跟进卡（有数字的排前面，空卡垫底）；工作列表按域分组、可搜索、按名称或域排序；底部口径自洽校验
+- **域树**：多级域路径从工作文档自动生长；拖放归域（带撤销）、右键重命名（批量改前缀）、两个入口新建子域；「全部工作」不接受投放、拖到「未归域」= 清空
+- **工作台内修改**：详情页状态下拉 / 优先级下拉 / 域下拉 / 下一步输入 / 回顾日期（带清除），约 1 秒写回文档属性
+- **三个跟进信号**：勾选率（正文 `- [ ]`）、最近动静（修改时间 → 静默 N 天）、下一步 + 下次回顾（`review` 到期进待回顾表）；`status: 完成` 却没打 `#Archive` 会进「待补」提醒
+- **会话（只读）**：goal-guard 会话按落档锚点挂接；飞书「会话登记」台账经 lark-cli 挂接（user 优先 bot 兜底、10 分钟缓存）。两源都不可用时自动隐藏，工作台照常
+- **布局**：只用 Obsidian 主题变量（深浅色跟随）；三栏 → 单栏自适应，塞进侧边栏也能用
+
+### 安装
+
+- 从 Releases 下载 `main.js`、`manifest.json`、`styles.css` 放进 `<vault>/.obsidian/plugins/progressdeck/`，在第三方插件里启用
+- 或用 BRAT 添加本仓库
+
+### 飞书台账（可选，只读）
+
+在设置页填四项（lark-cli 路径 / base token / table id / profile），ProgressDeck 会经 lark-cli 读取你的「会话登记」表：user 身份优先、失败退 bot，结果缓存 10 分钟。表内需含 对话名称 / 助手 / 状态 / 落档文档 / 所属工作 / session ID 字段。任何一项留空或 lark-cli 不在，工作台只是隐藏飞书行，其余照常。
+
+### 开发
+
+```bash
+npm install
+npm test          # 37 项单元测试
+npm run build     # 类型检查 + 打包
+npm run install:vault -- <库路径>   # 构建并装进某个库
+```
+
+`demo/index.html` 是设计阶段的独立演示稿（P0 存档）；`src/goalGuardReader.ts` 与 `src/feishuReader.ts` 是两个会话数据源的实现。
+
+### License
+
+[MIT](LICENSE)
