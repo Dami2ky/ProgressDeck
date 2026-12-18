@@ -5,6 +5,7 @@
 import { getAllTags, MetadataCache, Notice, Plugin, TFile } from 'obsidian';
 import { DEFAULT_SETTINGS, PriorityName, Settings, Snapshot, StatusName } from './src/model';
 import { readGuardSessionsHome } from './src/goalGuardReader';
+import { FeishuConfig, FeishuSession, readFeishuSessions } from './src/feishuReader';
 import { ProgressDeckSettingTab } from './src/settings';
 import { collectWorks, extractMeta, ReaderDeps } from './src/vaultReader';
 import { ProgressDeckView } from './src/view';
@@ -15,6 +16,9 @@ export default class ProgressDeckPlugin extends Plugin {
 
 	private timer: number | null = null;
 	private buildId = 0;
+	// 飞书台账缓存：10 分钟内复用，过期后台重读
+	private feishuCache: { key: string; at: number; sessions: FeishuSession[] } | null = null;
+	private feishuInFlight = false;
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
@@ -70,8 +74,9 @@ export default class ProgressDeckPlugin extends Plugin {
 		const works = await collectWorks(this.deps());
 		const domainPaths = [...new Set(works.map(w => w.domain).filter((d): d is string => !!d))];
 		const sessions = readGuardSessionsHome();
+		const feishuSessions = this.feishuSessions();
 		if (id !== this.buildId) return; // 期间又来了更新的一轮，这轮作废
-		this.snapshot = { works, domainPaths, sessions, builtAt: Date.now() };
+		this.snapshot = { works, domainPaths, sessions, feishuSessions, builtAt: Date.now() };
 		} catch (error) {
 			console.error('[ProgressDeck] 读取失败', error);
 			return;
@@ -85,6 +90,36 @@ export default class ProgressDeckPlugin extends Plugin {
 			const view = leaf.view;
 			if (view instanceof ProgressDeckView) view.apply(this.snapshot);
 		}
+	}
+
+	/** 飞书台账：四项设置都填了才启用；10 分钟缓存，过期后台重读、读完重画。 */
+	private feishuConfig(): FeishuConfig | null {
+		const { larkCliPath, feishuBaseToken, feishuTableId, larkProfile } = this.settings;
+		if (!larkCliPath || !feishuBaseToken || !feishuTableId) return null;
+		return { cliPath: larkCliPath, baseToken: feishuBaseToken, tableId: feishuTableId, profile: larkProfile };
+	}
+
+	private feishuSessions(): FeishuSession[] {
+		const cfg = this.feishuConfig();
+		if (!cfg) return [];
+		const key = JSON.stringify(cfg);
+		const now = Date.now();
+		if (this.feishuCache && this.feishuCache.key === key && now - this.feishuCache.at < 10 * 60 * 1000) {
+			return this.feishuCache.sessions;
+		}
+		if (!this.feishuInFlight) {
+			this.feishuInFlight = true;
+			void readFeishuSessions(cfg)
+				.then(sessions => {
+					this.feishuCache = { key, at: Date.now(), sessions };
+					this.scheduleRefresh(0); // 拿到台账后重画一次
+				})
+				.catch(() => {})
+				.then(() => {
+					this.feishuInFlight = false;
+				});
+		}
+		return this.feishuCache?.key === key ? this.feishuCache.sessions : [];
 	}
 
 	/**

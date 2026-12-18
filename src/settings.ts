@@ -84,6 +84,48 @@ export class ProgressDeckSettingTab extends PluginSettingTab {
 				});
 			});
 
+		containerEl.createEl('h3', { text: '飞书台账（P3 会话增强，只读）' });
+		new Setting(containerEl)
+			.setName('lark-cli 路径')
+			.setDesc('绝对路径；留空 = 不接飞书台账，工作台其余功能不受影响')
+			.addText(text => {
+				text.setValue(s.larkCliPath);
+				text.onChange(async value => {
+					s.larkCliPath = value.trim();
+					await save();
+				});
+			});
+		new Setting(containerEl)
+			.setName('base token')
+			.setDesc('「会话登记」表所在多维表格的 base_token')
+			.addText(text => {
+				text.setValue(s.feishuBaseToken);
+				text.onChange(async value => {
+					s.feishuBaseToken = value.trim();
+					await save();
+				});
+			});
+		new Setting(containerEl)
+			.setName('table id')
+			.setDesc('「会话登记」表的 table id（tbl 开头）')
+			.addText(text => {
+				text.setValue(s.feishuTableId);
+				text.onChange(async value => {
+					s.feishuTableId = value.trim();
+					await save();
+				});
+			});
+		new Setting(containerEl)
+			.setName('profile')
+			.setDesc('lark-cli 的 --profile 身份参数；留空 = 不带')
+			.addText(text => {
+				text.setValue(s.larkProfile);
+				text.onChange(async value => {
+					s.larkProfile = value.trim();
+					await save();
+				});
+			});
+
 		containerEl.createEl('p', {
 			cls: 'pd-set-foot',
 			text: '工作 = 属性里 status 为「选题 / 进行中 / 搁置 / 完成」之一的文档；domain = 域路径（斜杠分级，不填 = 未归域）；可选属性：priority（高 / 中 / 低）、next（下一步）、review（下次回顾）、parent（挂到哪篇主选题下）。',

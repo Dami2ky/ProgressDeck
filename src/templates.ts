@@ -438,15 +438,26 @@ function workHtml(w: Work, c: Computed): string {
 		sig('最近动静', ago(sd), isStale(w, today, c.opts.staleDays) ? 'pd-warn' : '') +
 		sig('下次回顾', reviewText(w, today), d != null && d < 0 ? 'pd-over' : '');
 	const p = escapeHtml(w.path);
-	const mySessions = (c.sessions ?? []).filter(s => s.anchors.some(a => a.toLowerCase() === w.path.toLowerCase()));
-	const sessionCard = mySessions.length
+	const pathLower = w.path.toLowerCase();
+	const mySessions = (c.sessions ?? []).filter(s => s.anchors.some(a => a.toLowerCase() === pathLower));
+	const feishuRows = (c.feishuSessions ?? []).filter(
+		s => s.workPath?.toLowerCase() === pathLower || s.archivedPath?.toLowerCase() === pathLower,
+	);
+	const sessionRows: { headline: string; meta: string }[] = [
+		...mySessions.map(s => ({
+			headline: s.headline,
+			meta: `${s.updated} · ✓${s.verdicts.on} ⚠${s.verdicts.partial} ✗${s.verdicts.off} · goal-guard`,
+		})),
+		...feishuRows.map(s => ({ headline: s.name, meta: `${s.assistant}${s.status ? ' · ' + s.status : ''} · 飞书台账` })),
+	];
+	const sessionCard = sessionRows.length
 		? card(
-				`会话${count(mySessions.length)}`,
-				'goal-guard 会话，按落档锚点挂到这篇工作（只读）',
-				`<div class="pd-sessions">${mySessions
+				`会话${count(sessionRows.length)}`,
+				'按落档锚点 / 所属工作挂到这篇工作（只读）',
+				`<div class="pd-sessions">${sessionRows
 					.map(
-						s =>
-							`<div class="pd-session"><div class="pd-session-h">${escapeHtml(s.headline)}</div><div class="pd-session-meta">${escapeHtml(s.updated)} · ✓${s.verdicts.on} ⚠${s.verdicts.partial} ✗${s.verdicts.off}</div></div>`,
+						r =>
+							`<div class="pd-session"><div class="pd-session-h">${escapeHtml(r.headline)}</div><div class="pd-session-meta">${escapeHtml(r.meta)}</div></div>`,
 					)
 					.join('')}</div>`,
 		  )

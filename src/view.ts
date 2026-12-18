@@ -111,6 +111,7 @@ export class ProgressDeckView extends ItemView {
 						rootTags: s.rootTags,
 						domainPaths: snapshot.domainPaths,
 						sessions: snapshot.sessions,
+						feishuSessions: snapshot.feishuSessions,
 						remindAt: s.remindAt,
 						hardCap: s.hardCap,
 						staleDays: s.staleDays,

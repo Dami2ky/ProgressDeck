@@ -3,6 +3,7 @@
  * 不依赖 Obsidian，页面上所有数字都从这里算出来，没有手填统计。
  */
 import type { GuardSession } from './goalGuardReader';
+import type { FeishuSession } from './feishuReader';
 
 export type StatusName = '选题' | '进行中' | '搁置' | '完成';
 export type PriorityName = '高' | '中' | '低';
@@ -89,6 +90,11 @@ export interface Settings {
 	hardCap: number;
 	/** 静默阈值（天） */
 	staleDays: number;
+	/** 飞书台账（P3 会话增强）：四项都填了才启用；留空 = 不接 */
+	larkCliPath: string;
+	feishuBaseToken: string;
+	feishuTableId: string;
+	larkProfile: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -96,6 +102,10 @@ export const DEFAULT_SETTINGS: Settings = {
 	remindAt: 6,
 	hardCap: 8,
 	staleDays: 14,
+	larkCliPath: '',
+	feishuBaseToken: '',
+	feishuTableId: '',
+	larkProfile: '',
 };
 
 /** 插件从库里读出的一轮数据，交给视图去算、去画。 */
@@ -105,6 +115,8 @@ export interface Snapshot {
 	domainPaths: string[];
 	/** goal-guard 会话（P3 增强，只读；移动端/读取失败为空数组） */
 	sessions: GuardSession[];
+	/** 飞书台账会话（P3 增强，只读；未配置/读取失败/缓存未热为空数组） */
+	feishuSessions: FeishuSession[];
 	builtAt: number;
 }
 
@@ -266,6 +278,8 @@ export interface ComputeOptions {
 	domainPaths: readonly string[];
 	/** goal-guard 会话（P3 增强，只读） */
 	sessions?: GuardSession[];
+	/** 飞书台账会话（P3 增强，只读） */
+	feishuSessions?: FeishuSession[];
 	remindAt: number;
 	hardCap: number;
 	staleDays: number;
@@ -281,6 +295,8 @@ export interface Computed {
 	unarchived: Work[];
 	/** goal-guard 会话（P3 增强，只读透传） */
 	sessions?: GuardSession[];
+	/** 飞书台账会话（P3 增强，只读透传） */
+	feishuSessions?: FeishuSession[];
 	tree: TreeNode[];
 	rootCount: number;
 	rootLevel: 'ok' | 'warn' | 'over';
@@ -304,6 +320,7 @@ export function compute(works: readonly Work[], opts: ComputeOptions): Computed 
 		// 异常态只看主选题本身；按修改时间倒序
 		unarchived: list.filter(w => w.status === '完成' && !w.archived).sort((a, b) => b.mtime - a.mtime),
 		sessions: opts.sessions,
+		feishuSessions: opts.feishuSessions,
 		tree,
 		rootCount,
 		rootLevel: rootCount > opts.hardCap ? 'over' : rootCount > opts.remindAt ? 'warn' : 'ok',
