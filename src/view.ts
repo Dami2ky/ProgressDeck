@@ -110,11 +110,12 @@ export class ProgressDeckView extends ItemView {
 						today: new Date(),
 						rootTags: s.rootTags,
 						domainPaths: snapshot.domainPaths,
-					remindAt: s.remindAt,
-					hardCap: s.hardCap,
-					staleDays: s.staleDays,
-				})
-			: null;
+						sessions: snapshot.sessions,
+						remindAt: s.remindAt,
+						hardCap: s.hardCap,
+						staleDays: s.staleDays,
+					})
+				: null;
 		this.render();
 	}
 

@@ -438,6 +438,19 @@ function workHtml(w: Work, c: Computed): string {
 		sig('最近动静', ago(sd), isStale(w, today, c.opts.staleDays) ? 'pd-warn' : '') +
 		sig('下次回顾', reviewText(w, today), d != null && d < 0 ? 'pd-over' : '');
 	const p = escapeHtml(w.path);
+	const mySessions = (c.sessions ?? []).filter(s => s.anchors.some(a => a.toLowerCase() === w.path.toLowerCase()));
+	const sessionCard = mySessions.length
+		? card(
+				`会话${count(mySessions.length)}`,
+				'goal-guard 会话，按落档锚点挂到这篇工作（只读）',
+				`<div class="pd-sessions">${mySessions
+					.map(
+						s =>
+							`<div class="pd-session"><div class="pd-session-h">${escapeHtml(s.headline)}</div><div class="pd-session-meta">${escapeHtml(s.updated)} · ✓${s.verdicts.on} ⚠${s.verdicts.partial} ✗${s.verdicts.off}</div></div>`,
+					)
+					.join('')}</div>`,
+		  )
+		: '';
 	const domainSel =
 		`<select class="pd-edit pd-edit-domain" data-path="${p}" data-prev="${escapeHtml(w.domain ?? '')}" title="归属的域（改动直接写回文档）">` +
 		domainOptions(c, w.domain)
@@ -486,6 +499,7 @@ function workHtml(w: Work, c: Computed): string {
 							: '';
 				  })(),
 		) +
+		sessionCard +
 		`<details class="pd-card pd-fields"><summary>插件识别到的文档字段</summary><pre class="pd-fm">${escapeHtml(fieldsText(w))}</pre></details>`
 	);
 }

@@ -1025,6 +1025,27 @@ button.pd-group-title {
 	color: var(--text-faint);
 }
 
+/* 会话区块（goal-guard 挂接，只读） */
+.pd-session {
+	padding: 6px 0;
+	border-bottom: 1px solid var(--background-modifier-border);
+}
+.pd-session:last-child {
+	border-bottom: 0;
+}
+.pd-session-h {
+	font-size: 13px;
+	font-weight: 600;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.pd-session-meta {
+	font-size: 12px;
+	color: var(--text-muted);
+	margin-top: 2px;
+}
+
 /* 重命名域的弹窗 */
 .pd-rename-modal input[type='text'] {
 	width: 100%;

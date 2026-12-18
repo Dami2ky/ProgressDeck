@@ -2,6 +2,7 @@
  * ProgressDeck 的纯派生层。
  * 不依赖 Obsidian，页面上所有数字都从这里算出来，没有手填统计。
  */
+import type { GuardSession } from './goalGuardReader';
 
 export type StatusName = '选题' | '进行中' | '搁置' | '完成';
 export type PriorityName = '高' | '中' | '低';
@@ -102,6 +103,8 @@ export interface Snapshot {
 	works: Work[];
 	/** 全部工作用到的域路径（域树的下级由此生长） */
 	domainPaths: string[];
+	/** goal-guard 会话（P3 增强，只读；移动端/读取失败为空数组） */
+	sessions: GuardSession[];
 	builtAt: number;
 }
 
@@ -261,6 +264,8 @@ export interface ComputeOptions {
 	rootTags: readonly string[];
 	/** 各工作用到的域路径；域树的下级由此生长 */
 	domainPaths: readonly string[];
+	/** goal-guard 会话（P3 增强，只读） */
+	sessions?: GuardSession[];
 	remindAt: number;
 	hardCap: number;
 	staleDays: number;
@@ -274,6 +279,8 @@ export interface Computed {
 	stale: Work[];
 	/** 异常态：完成却没打 #Archive，提示补打或补消化 */
 	unarchived: Work[];
+	/** goal-guard 会话（P3 增强，只读透传） */
+	sessions?: GuardSession[];
 	tree: TreeNode[];
 	rootCount: number;
 	rootLevel: 'ok' | 'warn' | 'over';
@@ -296,6 +303,7 @@ export function compute(works: readonly Work[], opts: ComputeOptions): Computed 
 		stale: list.filter(w => isStale(w, opts.today, opts.staleDays)).sort((a, b) => silentDays(b, opts.today) - silentDays(a, opts.today)),
 		// 异常态只看主选题本身；按修改时间倒序
 		unarchived: list.filter(w => w.status === '完成' && !w.archived).sort((a, b) => b.mtime - a.mtime),
+		sessions: opts.sessions,
 		tree,
 		rootCount,
 		rootLevel: rootCount > opts.hardCap ? 'over' : rootCount > opts.remindAt ? 'warn' : 'ok',

@@ -4,6 +4,7 @@
  */
 import { getAllTags, MetadataCache, Notice, Plugin, TFile } from 'obsidian';
 import { DEFAULT_SETTINGS, PriorityName, Settings, Snapshot, StatusName } from './src/model';
+import { readGuardSessionsHome } from './src/goalGuardReader';
 import { ProgressDeckSettingTab } from './src/settings';
 import { collectWorks, extractMeta, ReaderDeps } from './src/vaultReader';
 import { ProgressDeckView } from './src/view';
@@ -68,8 +69,9 @@ export default class ProgressDeckPlugin extends Plugin {
 		try {
 		const works = await collectWorks(this.deps());
 		const domainPaths = [...new Set(works.map(w => w.domain).filter((d): d is string => !!d))];
+		const sessions = readGuardSessionsHome();
 		if (id !== this.buildId) return; // 期间又来了更新的一轮，这轮作废
-		this.snapshot = { works, domainPaths, builtAt: Date.now() };
+		this.snapshot = { works, domainPaths, sessions, builtAt: Date.now() };
 		} catch (error) {
 			console.error('[ProgressDeck] 读取失败', error);
 			return;
