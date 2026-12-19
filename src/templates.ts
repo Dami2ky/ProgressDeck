@@ -444,21 +444,34 @@ function workHtml(w: Work, c: Computed): string {
 	const feishuRows = (c.feishuSessions ?? []).filter(
 		s => s.workPath?.toLowerCase() === pathLower || s.archivedPath?.toLowerCase() === pathLower,
 	);
-	const sessionRows: { headline: string; meta: string }[] = [
-		...mySessions.map(s => ({
-			headline: s.headline,
-			meta: `${s.updated} · ✓${s.verdicts.on} ⚠${s.verdicts.partial} ✗${s.verdicts.off} · goal-guard`,
-		})),
-		...feishuRows.map(s => ({ headline: s.name, meta: `${s.assistant}${s.status ? ' · ' + s.status : ''} · 飞书台账` })),
-	];
-	const sessionCard = sessionRows.length
+	const sessionGroups: { label: string; rows: { headline: string; meta: string }[] }[] = [
+		{
+			label: '会话目标',
+			rows: mySessions.map(s => ({
+				headline: s.headline,
+				meta: `${s.updated} · ✓${s.verdicts.on} ⚠${s.verdicts.partial} ✗${s.verdicts.off}`,
+			})),
+		},
+		{
+			label: '飞书落档文件',
+			rows: feishuRows.map(s => ({ headline: s.name, meta: `${s.assistant}${s.status ? ' · ' + s.status : ''}` })),
+		},
+	].filter(g => g.rows.length);
+	const sessionTotal = sessionGroups.reduce((a, g) => a + g.rows.length, 0);
+	const sessionCard = sessionTotal
 		? card(
-				`会话${count(sessionRows.length)}`,
-				'按落档锚点 / 所属工作挂到这篇工作（只读）',
-				`<div class="pd-sessions">${sessionRows
+				`会话${count(sessionTotal)}`,
+				'会话目标 = goal-guard 落档锚点；飞书落档文件 = 台账「所属工作 / 落档文档」（只读）',
+				`<div class="pd-sessions">${sessionGroups
 					.map(
-						r =>
-							`<div class="pd-session"><div class="pd-session-h">${escapeHtml(r.headline)}</div><div class="pd-session-meta">${escapeHtml(r.meta)}</div></div>`,
+						g =>
+							`<div class="pd-session-label">${escapeHtml(g.label)}</div>` +
+							g.rows
+								.map(
+									r =>
+										`<div class="pd-session"><div class="pd-session-h">${escapeHtml(r.headline)}</div><div class="pd-session-meta">${escapeHtml(r.meta)}</div></div>`,
+								)
+								.join(''),
 					)
 					.join('')}</div>`,
 		  )
