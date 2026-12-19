@@ -433,11 +433,12 @@ function workHtml(w: Work, c: Computed): string {
 	const sd = silentDays(w, today);
 	const d = dueIn(w, today);
 	const pct = ratio ? Math.round((ratio.done / ratio.total) * 100) : null;
+	const p = escapeHtml(w.path);
 	const signals =
 		sig('勾选率', ratio ? `${ratio.done}/${ratio.total}` : '无清单', '', pct) +
-		sig('最近动静', ago(sd), isStale(w, today, c.opts.staleDays) ? 'pd-warn' : '') +
-		sig('下次回顾', reviewText(w, today), d != null && d < 0 ? 'pd-over' : '');
-	const p = escapeHtml(w.path);
+		`<div class="pd-sig"><div class="pd-sig-l">下次回顾</div><div class="pd-sig-edit"><input type="date" class="pd-review-input" data-path="${p}" value="${w.review ? formatDate(w.review) : ''}">${
+			w.review ? `<button class="pd-link" data-action="clear-review" data-path="${p}" title="清除下次回顾">清除</button>` : ''
+		}</div></div>`;
 	const pathLower = w.path.toLowerCase();
 	const mySessions = (c.sessions ?? []).filter(s => s.anchors.some(a => a.toLowerCase() === pathLower));
 	const feishuRows = (c.feishuSessions ?? []).filter(
@@ -490,9 +491,8 @@ function workHtml(w: Work, c: Computed): string {
 		`${noteButton(w)}</div>` +
 		`<div class="pd-editrow">` +
 		`<label class="pd-edit-f"><span class="pd-edit-l">下一步</span><input type="text" class="pd-next-input" data-path="${p}" value="${escapeHtml(w.next)}" placeholder="一句话…"></label>` +
-		`<label class="pd-edit-f"><span class="pd-edit-l">下次回顾</span><input type="date" class="pd-review-input" data-path="${p}" value="${w.review ? formatDate(w.review) : ''}">` +
-		(w.review ? `<button class="pd-link" data-action="clear-review" data-path="${p}" title="清除下次回顾">清除</button>` : '') +
-		`</label></div>` +
+		`<div class="pd-edit-f"><span class="pd-edit-l">最新动静</span><span class="pd-moment">${ago(sd)}${isStale(w, today, c.opts.staleDays) ? ' · 静默预警' : ''}</span></div>` +
+		`</div>` +
 		`<div class="pd-signals">${signals}</div>` +
 		'<div class="pd-readonly">改动直接写回文档属性。</div></div>' +
 		card(

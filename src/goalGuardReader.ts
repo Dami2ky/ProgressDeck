@@ -108,9 +108,10 @@ export function readGuardSessions(root: string): GuardSession[] {
 			} catch {
 				try {
 					mtime = f.statSync(`${dir}/goal.md`).mtimeMs;
-				} catch {
-					mtime = f.statSync(dir).mtimeMs;
-				}
+		} catch {
+			mtime = f.statSync(dir).mtimeMs;
+		}
+
 			}
 			const goal = parseGoalMd(goalText);
 			if (!goal || !goal.headline) continue;

@@ -3,8 +3,9 @@
    配色只用 Obsidian 的主题变量，跟随当前主题与明暗模式。 */
 
 .pd {
-	--pd-st-topic: rgb(var(--color-blue-rgb));
+	--pd-st-plan: rgb(var(--color-blue-rgb));
 	--pd-st-active: var(--interactive-accent);
+	--pd-st-inuse: rgb(var(--color-cyan-rgb));
 	--pd-st-hold: rgb(var(--color-orange-rgb));
 	--pd-st-done: rgb(var(--color-green-rgb));
 	--pd-radius: 10px;
@@ -318,7 +319,7 @@
 }
 .pd-kpi {
 	display: grid;
-	grid-template-columns: repeat(4, 1fr);
+	grid-template-columns: repeat(5, 1fr);
 	gap: 12px;
 }
 .pd-kpi .pd-card {
@@ -348,8 +349,9 @@
 }
 
 /* 状态配色 */
-.pd-d-topic, .pd-k-topic { --pd-st: var(--pd-st-topic); }
+.pd-d-plan, .pd-k-plan { --pd-st: var(--pd-st-plan); }
 .pd-d-active, .pd-k-active { --pd-st: var(--pd-st-active); }
+.pd-d-inuse, .pd-k-inuse { --pd-st: var(--pd-st-inuse); }
 .pd-d-hold, .pd-k-hold { --pd-st: var(--pd-st-hold); }
 .pd-d-done, .pd-k-done { --pd-st: var(--pd-st-done); }
 .pd-dot {
@@ -676,7 +678,7 @@
 }
 .pd-signals {
 	display: grid;
-	grid-template-columns: repeat(3, 1fr);
+	grid-template-columns: repeat(2, 1fr);
 	gap: 10px;
 	margin: 12px 0;
 }
@@ -698,6 +700,25 @@
 	text-overflow: ellipsis;
 }
 .pd-sig-v.pd-warn { color: var(--text-warning); }
+.pd-sig-edit {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.pd .pd-sig-edit .pd-review-input {
+	flex: 1;
+	min-width: 0;
+	font-size: 12px;
+	padding: 2px 6px;
+	margin: 0;
+}
+.pd-moment {
+	font-size: 13px;
+	color: var(--text-muted);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
 .pd-minibar {
 	display: block;
 	height: 5px;
@@ -912,8 +933,9 @@
 	height: auto;
 	cursor: pointer;
 }
-.pd-edit.pd-d-topic,
+.pd-edit.pd-d-plan,
 .pd-edit.pd-d-active,
+.pd-edit.pd-d-inuse,
 .pd-edit.pd-d-hold,
 .pd-edit.pd-d-done {
 	color: var(--pd-st);

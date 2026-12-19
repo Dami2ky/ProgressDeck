@@ -10,7 +10,7 @@ For the design rationale and how this project iterates, see [docs/设计说明.m
 
 ## How a note becomes a work
 
-Write a `status` property on a note with one of the four stages: 选题 (topic) / 进行中 (active) / 搁置 (hold) / 完成 (done). Optional properties: `domain` (nested domain path), `priority`, `next`, `review`, `parent`. Checklists (`- [ ]`) in the note body become the completion ratio.
+Write a `status` property on a note with one of the five stages: 计划 (plan) / 进行 (active) / 在用 (in use) / 搁置 (hold) / 完成 (done). Any other value is kept in the note but hidden from the workbench (settled). Optional properties: `domain` (nested domain path), `priority`, `next`, `review`, `parent`. Checklists (`- [ ]`) in the note body become the completion ratio.
 
 ## Features
 
@@ -55,7 +55,7 @@ ProgressDeck 是一个 Obsidian 工作进展工作台插件，用来跟进**并�
 
 ### 一篇文档怎样成为「工作」
 
-在属性里写 `status`（选题 / 进行中 / 搁置 / 完成）。可选：`domain`（域路径，斜杠分级）、`priority`（高/中/低）、`next`（下一步一句话）、`review`（下次回顾日期）、`parent`（挂到主选题）。正文里的 `- [ ]` 清单自动算出勾选率。
+在属性里写 `status`（计划 / 进行 / 在用 / 搁置 / 完成；其它值如 `放弃` 会沉降——数据保留、工作台不显示）。可选：`domain`（域路径，斜杠分级）、`priority`（高/中/低）、`next`（下一步一句话）、`review`（下次回顾日期）、`parent`（挂到主选题）。正文里的 `- [ ]` 清单自动算出勾选率。
 
 ### 功能
 

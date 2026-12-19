@@ -5,7 +5,7 @@
 import type { GuardSession } from './goalGuardReader';
 import type { FeishuSession } from './feishuReader';
 
-export type StatusName = '选题' | '进行中' | '搁置' | '完成';
+export type StatusName = '计划' | '进行' | '在用' | '搁置' | '完成';
 export type PriorityName = '高' | '中' | '低';
 
 export interface StatusDef {
@@ -14,8 +14,9 @@ export interface StatusDef {
 }
 
 export const STATUS: readonly StatusDef[] = [
-	{ name: '选题', key: 'topic' },
-	{ name: '进行中', key: 'active' },
+	{ name: '计划', key: 'plan' },
+	{ name: '进行', key: 'active' },
+	{ name: '在用', key: 'inuse' },
 	{ name: '搁置', key: 'hold' },
 	{ name: '完成', key: 'done' },
 ];
@@ -171,9 +172,9 @@ export function isDue(w: Work, today: Date): boolean {
 	return dueIn(w, today)! <= 0;
 }
 
-/** 静默预警：进行中且连续 N 天没有动静。 */
+/** 静默预警：进行且连续 N 天没有动静。 */
 export function isStale(w: Work, today: Date, staleDays: number): boolean {
-	return w.status === '进行中' && silentDays(w, today) >= staleDays;
+	return w.status === '进行' && silentDays(w, today) >= staleDays;
 }
 
 export function inDomain(w: Work, node: string): boolean {
@@ -371,6 +372,6 @@ export function runChecks(c: Computed): Check[] {
 			ok: c.tree.every(r => r.count === (byRoot.get(r.name.toLowerCase()) ?? 0)),
 		},
 		{ name: '待回顾 ⊆ 未完成', ok: c.due.every(w => w.status !== '完成') },
-		{ name: '静默预警 ⊆ 进行中', ok: c.stale.every(w => w.status === '进行中') },
+		{ name: '静默预警 ⊆ 进行', ok: c.stale.every(w => w.status === '进行') },
 	];
 }

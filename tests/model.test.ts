@@ -26,7 +26,7 @@ const kids = (...days: number[]) => days.map((d, i) => ({ path: `child-${i}`, ti
 
 function work(partial: Partial<Work> & { path: string }): Work {
 	return {
-		status: '进行中',
+		status: '进行',
 		priority: '中',
 		domain: null,
 		archived: false,
@@ -44,15 +44,15 @@ const d = (domain: string) => ({ domain });
 
 /** 与 P0 演示相同的 9 项合成工作，覆盖四个状态、有无清单、有无子文档、未归域。 */
 const works: Work[] = [
-	work({ path: 'w1', status: '进行中', priority: '高', ...d('AIagent/多Agent协同'), review: inDays(0), mtime: at(1), checklist: checks(3, 5), children: kids(1, 4) }),
-	work({ path: 'w2', status: '进行中', priority: '中', ...d('Obsidian/插件'), review: inDays(-3), mtime: at(2) }),
-	work({ path: 'w3', status: '进行中', priority: '高', ...d('NAS与资料/去重'), review: inDays(5), mtime: at(21), checklist: checks(1, 4), children: kids(21, 22, 25) }),
-	work({ path: 'w4', status: '进行中', priority: '中', ...d('编程/Python'), review: inDays(2), mtime: at(4), checklist: checks(2, 8), children: kids(4) }),
-	work({ path: 'w5', status: '进行中', priority: '低', ...d('编程/TypeScript'), review: inDays(-1), mtime: at(9) }),
-	work({ path: 'w6', status: '选题', priority: '中', ...d('知识管理/标签体系'), mtime: at(12) }),
+	work({ path: 'w1', status: '进行', priority: '高', ...d('AIagent/多Agent协同'), review: inDays(0), mtime: at(1), checklist: checks(3, 5), children: kids(1, 4) }),
+	work({ path: 'w2', status: '进行', priority: '中', ...d('Obsidian/插件'), review: inDays(-3), mtime: at(2) }),
+	work({ path: 'w3', status: '进行', priority: '高', ...d('NAS与资料/去重'), review: inDays(5), mtime: at(21), checklist: checks(1, 4), children: kids(21, 22, 25) }),
+	work({ path: 'w4', status: '进行', priority: '中', ...d('编程/Python'), review: inDays(2), mtime: at(4), checklist: checks(2, 8), children: kids(4) }),
+	work({ path: 'w5', status: '进行', priority: '低', ...d('编程/TypeScript'), review: inDays(-1), mtime: at(9) }),
+	work({ path: 'w6', status: '计划', priority: '中', ...d('知识管理/标签体系'), mtime: at(12) }),
 	work({ path: 'w7', status: '完成', priority: '中', ...d('知识管理/笔记规范'), mtime: at(30), checklist: checks(4, 4), children: kids(32, 30) }),
 	work({ path: 'w8', status: '搁置', priority: '低', ...d('自动化/脚本'), review: inDays(10), mtime: at(25), children: kids(25) }),
-	work({ path: 'w9', status: '选题', priority: '低', mtime: at(2) }),
+	work({ path: 'w9', status: '计划', priority: '低', mtime: at(2) }),
 ];
 
 const ROOTS = ['AIagent', 'Obsidian', 'NAS与资料', '知识管理', '自动化', '编程', '家庭资料'];
@@ -69,8 +69,12 @@ const opts = { today, rootTags: ROOTS, domainPaths: ALL_TAGS, remindAt: 6, hardC
 const by = Object.fromEntries(works.map(w => [w.path, w]));
 
 test('状态与优先级只认枚举里的值', () => {
-	assert.equal(isStatus('进行中'), true);
-	assert.equal(isStatus(' 进行中 '), true);
+	assert.equal(isStatus('进行'), true);
+	assert.equal(isStatus(' 进行 '), true);
+	assert.equal(isStatus('计划'), true);
+	assert.equal(isStatus('在用'), true);
+	assert.equal(isStatus('进行中'), false);
+	assert.equal(isStatus('选题'), false);
 	assert.equal(isStatus('已完成'), false);
 	assert.equal(isStatus('in-progress'), false);
 	assert.equal(isStatus(2), false);
@@ -98,7 +102,7 @@ test('各状态工作数之和等于总数', () => {
 	assert.equal(c.total, 9);
 	assert.deepEqual(
 		Object.fromEntries(Object.entries(c.byStatus).map(([k, v]) => [k, v.length])),
-		{ 选题: 2, 进行中: 5, 搁置: 1, 完成: 1 },
+		{ 计划: 2, 进行: 5, 在用: 0, 搁置: 1, 完成: 1 },
 	);
 });
 
@@ -127,18 +131,18 @@ test('byDue 同优先级时回顾日早的在前，没有回顾日的排在后�
 
 test('byList 按状态、优先级、标题排', () => {
 	const list = [
-		work({ path: 'b', status: '进行中', priority: '低' }),
+		work({ path: 'b', status: '进行', priority: '低' }),
 		work({ path: 'a', status: '完成' }),
-		work({ path: 'd', status: '进行中', priority: '高' }),
-		work({ path: 'c', status: '选题', priority: '低' }),
+		work({ path: 'd', status: '进行', priority: '高' }),
+		work({ path: 'c', status: '计划', priority: '低' }),
 	];
 	assert.deepEqual([...list].sort((a, b) => byList(a, b, today)).map(w => w.path), ['c', 'd', 'b', 'a']);
 });
 
-test('静默预警只含进行中且达到阈值的工作', () => {
+test('静默预警只含进行且达到阈值的工作', () => {
 	const c = compute(works, opts);
 	assert.deepEqual(c.stale.map(w => w.path), ['w3']);
-	assert.equal(c.stale.every(w => w.status === '进行中'), true);
+	assert.equal(c.stale.every(w => w.status === '进行'), true);
 	// 搁置 25 天没有动静不算静默预警
 	assert.equal(c.stale.some(w => w.path === 'w8'), false);
 	// 阈值调低后，9 天没动静的 TypeScript 学习也进来
@@ -150,13 +154,13 @@ test('待补 #Archive：完成却没打标签才进，按修改时间倒序', ()
 	const list = [
 		work({ path: 'a', status: '完成', mtime: at(2) }),
 		work({ path: 'b', status: '完成', archived: true, mtime: at(1) }),
-		work({ path: 'c', status: '进行中', mtime: at(0) }),
+		work({ path: 'c', status: '进行', mtime: at(0) }),
 		work({ path: 'd', status: '完成', mtime: at(9) }),
 	];
 	assert.deepEqual(compute(list, opts).unarchived.map(w => w.path), ['a', 'd']);
 	assert.equal(compute(list, opts).unarchived.every(w => w.status === '完成' && !w.archived), true);
-	// 进行中未消化是正常过渡，不算异常
-	assert.equal(compute([work({ path: 'x', status: '进行中' })], opts).unarchived.length, 0);
+	// 进行未消化是正常过渡，不算异常
+	assert.equal(compute([work({ path: 'x', status: '进行' })], opts).unarchived.length, 0);
 	assert.equal(compute([work({ path: 'y', status: '完成', archived: true })], opts).unarchived.length, 0);
 });
 
