@@ -6,6 +6,8 @@ ProgressDeck is a progress workbench plugin for Obsidian. It tracks your ongoing
 
 It is built for the real pain of running many parallel works at once: which work has moved, which has gone quiet, what the next step is — all on one dashboard.
 
+For the design rationale and how this project iterates, see [docs/设计说明.md](docs/设计说明.md) (中文).
+
 ## How a note becomes a work
 
 Write a `status` property on a note with one of the four stages: 选题 (topic) / 进行中 (active) / 搁置 (hold) / 完成 (done). Optional properties: `domain` (nested domain path), `priority`, `next`, `review`, `parent`. Checklists (`- [ ]`) in the note body become the completion ratio.
@@ -48,6 +50,8 @@ npm run install:vault -- <vault path>   # build & copy into a vault
 ## 中文
 
 ProgressDeck 是一个 Obsidian 工作进展工作台插件，用来跟进**并行进行的学习与研究工作**。每项工作就是库里的一篇文档——vault 是唯一真相源，工作台上的所有数字都由文档字段实时派生，没有手填统计。
+
+设计理念与迭代方式见 [docs/设计说明.md](docs/设计说明.md)。
 
 ### 一篇文档怎样成为「工作」
 
