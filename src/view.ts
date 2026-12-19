@@ -22,6 +22,8 @@ export interface ViewHost {
 	renameDomain(oldPath: string, newLeaf: string): Promise<void>;
 	/** 新建子域：登记 parentPath/name 路径，并把勾选的工作批量移进去；带撤销提示 */
 	createSubDomain(parentPath: string, name: string, workPaths: readonly string[]): Promise<void>;
+	/** 手动刷新：立即重读库内文档与外部会话源（绕过飞书缓存） */
+	refreshNow(): Promise<void>;
 }
 
 export class ProgressDeckView extends ItemView {
@@ -72,6 +74,7 @@ export class ProgressDeckView extends ItemView {
 			'<div class="pd-actions">' +
 			'<button class="pd-btn pd-toggle-dom" data-action="toggle-dom" title="域树（窄屏时点这里）">域</button>' +
 			'<button class="pd-btn pd-toggle-ctx" data-action="toggle-ctx" title="语境：今天 / 待回顾 / 静默 / 最近动静（窄屏时点这里）">语境</button>' +
+			'<button class="pd-btn" data-action="refresh" title="立即重读库内文档与外部会话源（goal-guard / 飞书台账）">刷新</button>' +
 			'<button class="pd-btn" data-action="settings" title="打开 ProgressDeck 设置">设置</button>' +
 			'</div>' +
 			'</header>' +
@@ -238,6 +241,10 @@ export class ProgressDeckView extends ItemView {
 			case 'clear-review':
 				ev.stopPropagation();
 				if (path) void this.host.patchWork(path, { review: null });
+				break;
+			case 'refresh':
+				ev.stopPropagation();
+				void this.host.refreshNow();
 				break;
 			case 'fold': {
 				const id = hit.dataset.fold;

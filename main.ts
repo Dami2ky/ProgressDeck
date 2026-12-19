@@ -92,6 +92,22 @@ export default class ProgressDeckPlugin extends Plugin {
 		}
 	}
 
+	/** 顶栏「刷新」：立即重读库内文档与外部会话源（绕过飞书 10 分钟缓存），完成轻提示。 */
+	async refreshNow(): Promise<void> {
+		await this.rebuild();
+		const cfg = this.feishuConfig();
+		if (cfg) {
+			try {
+				const sessions = await readFeishuSessions(cfg);
+				this.feishuCache = { key: JSON.stringify(cfg), at: Date.now(), sessions };
+			} catch {
+				// 飞书读取失败不阻塞刷新，降级隐藏
+			}
+			await this.rebuild();
+		}
+		new Notice('ProgressDeck 已刷新', 1500);
+	}
+
 	/** 飞书台账：四项设置都填了才启用；10 分钟缓存，过期后台重读、读完重画。 */
 	private feishuConfig(): FeishuConfig | null {
 		const { larkCliPath, feishuBaseToken, feishuTableId, larkProfile } = this.settings;
