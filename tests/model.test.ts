@@ -11,11 +11,15 @@ import {
 	inDomain,
 	isPriority,
 	isStatus,
+	mergeSessions,
+	normSessionId,
 	pctShares,
 	runChecks,
 	silentDays,
 	Work,
 } from '../src/model';
+import type { FeishuSession } from '../src/feishuReader';
+import type { GuardSession } from '../src/goalGuardReader';
 
 const today = new Date(2026, 11, 16);
 const at = (daysAgo: number) => new Date(2026, 11, 16 - daysAgo).getTime();
@@ -254,4 +258,75 @@ test('口径自洽校验全部通过，数据对不上时能发现', () => {
 test('最近动静按修改时间倒序取前 5', () => {
 	// 1 天前 w1；2 天前 w2、w9（并列时保持读入顺序）；4 天前 w4；9 天前 w5
 	assert.deepEqual(compute(works, opts).recent.map(w => w.path), ['w1', 'w2', 'w9', 'w4', 'w5']);
+});
+
+/* ---------- 会话合并（0.6.4） ---------- */
+
+const guardOf = (sid: string, headline: string, on = 3, partial = 1, off = 0): GuardSession => ({
+	sid,
+	headline,
+	updated: '2026-12-20 00:56:19',
+	anchors: [],
+	verdicts: { on, partial, off },
+	mtime: 0,
+});
+const feishuOf = (over: Partial<FeishuSession> & { name: string }): FeishuSession => ({
+	assistant: 'ZCode',
+	status: '活跃',
+	anchorPath: null,
+	sessionId: '',
+	goal: '',
+	...over,
+});
+
+test('normSessionId：去 sess_ 前缀与空白、不分大小写；doubao-/local- 原样', () => {
+	assert.equal(normSessionId(' sess_ABC-1 '), 'abc-1');
+	assert.equal(normSessionId('doubao-38459935522674178'), 'doubao-38459935522674178');
+	assert.equal(normSessionId('local-abcd'), 'local-abcd');
+	assert.equal(normSessionId(''), '');
+});
+
+test('mergeSessions：台账行按 session ID 配到 goal-guard，目标与判定合并成一行', () => {
+	const rows = mergeSessions(
+		[guardOf('sess_abc-1', '进行服务器 AliECS 管理（ECS 运维与资料落档）', 23, 0, 1)],
+		[feishuOf({ name: 'AliECS', assistant: 'WorkBuddy', sessionId: 'ABC-1' })],
+	);
+	assert.deepEqual(rows, [
+		{
+			title: 'AliECS',
+			badge: 'WorkBuddy · 活跃',
+			goal: '进行服务器 AliECS 管理（ECS 运维与资料落档）',
+			detail: '2026-12-20 00:56:19 · 直接 23 · 相关 0 · 偏离 1',
+		},
+	]);
+});
+
+test('mergeSessions：配不到 goal-guard 的台账行用「管的口」兜底，无判定', () => {
+	const rows = mergeSessions(
+		[guardOf('sess_other', '别的会话')],
+		[feishuOf({ name: 'ECS飞书会话', assistant: 'Hermes', sessionId: '20261218_120549_x', goal: 'ECS 资料同步' })],
+	);
+	assert.deepEqual(rows, [
+		{ title: 'ECS飞书会话', badge: 'Hermes · 活跃', goal: 'ECS 资料同步', detail: '' },
+		{ title: '别的会话', badge: 'goal-guard', goal: '', detail: '2026-12-20 00:56:19 · 直接 3 · 相关 1 · 偏离 0' },
+	]);
+});
+
+test('mergeSessions：没登记台账的 goal-guard 会话自成一行不丢；配走的不重复出现', () => {
+	const g1 = guardOf('sess_paired', '配上的会话');
+	const g2 = guardOf('sess_alone', '只登记了 goal-guard 的会话');
+	const rows = mergeSessions(
+		[g1, g2],
+		[feishuOf({ name: 'QuotaDeck', status: '', sessionId: 'sess_paired', goal: '台账快照目标（应被 headline 覆盖）' })],
+	);
+	assert.deepEqual(rows, [
+		{ title: 'QuotaDeck', badge: 'ZCode', goal: '配上的会话', detail: '2026-12-20 00:56:19 · 直接 3 · 相关 1 · 偏离 0' },
+		{ title: '只登记了 goal-guard 的会话', badge: 'goal-guard', goal: '', detail: '2026-12-20 00:56:19 · 直接 3 · 相关 1 · 偏离 0' },
+	]);
+});
+
+test('mergeSessions：两路都空 = 无会话行；台账行缺 session ID 也能兜底显示', () => {
+	assert.deepEqual(mergeSessions([], []), []);
+	const rows = mergeSessions([], [feishuOf({ name: '甲', assistant: '', status: '' })]);
+	assert.deepEqual(rows, [{ title: '甲', badge: '', goal: '', detail: '' }]);
 });

@@ -14,6 +14,7 @@ import {
 	formatDate,
 	isDue,
 	isStale,
+	mergeSessions,
 	pctShares,
 	priorityKey,
 	rootOf,
@@ -444,34 +445,19 @@ function workHtml(w: Work, c: Computed): string {
 	const feishuRows = (c.feishuSessions ?? []).filter(
 		s => s.anchorPath?.toLowerCase() === pathLower,
 	);
-	const sessionGroups: { label: string; rows: { headline: string; meta: string }[] }[] = [
-		{
-			label: '会话目标',
-			rows: mySessions.map(s => ({
-				headline: s.headline,
-				meta: `${s.updated} · ✓${s.verdicts.on} ⚠${s.verdicts.partial} ✗${s.verdicts.off}`,
-			})),
-		},
-		{
-			label: '飞书锚定会话',
-			rows: feishuRows.map(s => ({ headline: s.name, meta: `${s.assistant}${s.status ? ' · ' + s.status : ''}` })),
-		},
-	].filter(g => g.rows.length);
-	const sessionTotal = sessionGroups.reduce((a, g) => a + g.rows.length, 0);
-	const sessionCard = sessionTotal
+	// 一行 = 一通会话：台账行 × goal-guard 按 session ID 配对（0.6.4，取代 0.5.2 的两组小标题）
+	const sessionRows = mergeSessions(mySessions, feishuRows);
+	const sessionCard = sessionRows.length
 		? card(
-				`会话${count(sessionTotal)}`,
-				'会话目标 = goal-guard 锚定文档；飞书锚定会话 = 台账「锚定文档」（只读）',
-				`<div class="pd-sessions">${sessionGroups
+				`会话${count(sessionRows.length)}`,
+				'',
+				`<div class="pd-sessions">${sessionRows
 					.map(
-						g =>
-							`<div class="pd-session-label">${escapeHtml(g.label)}</div>` +
-							g.rows
-								.map(
-									r =>
-										`<div class="pd-session"><div class="pd-session-h">${escapeHtml(r.headline)}</div><div class="pd-session-meta">${escapeHtml(r.meta)}</div></div>`,
-								)
-								.join(''),
+						r =>
+							`<div class="pd-session"><div class="pd-session-h">${escapeHtml(r.title)}${r.badge ? `<span class="pd-session-badge">${escapeHtml(r.badge)}</span>` : ''}</div>` +
+							(r.goal ? `<div class="pd-session-goal">${escapeHtml(r.goal)}</div>` : '') +
+							(r.detail ? `<div class="pd-session-meta">${escapeHtml(r.detail)}</div>` : '') +
+							`</div>`,
 					)
 					.join('')}</div>`,
 		  )

@@ -1056,22 +1056,24 @@ button.pd-group-title {
 .pd-session:last-child {
 	border-bottom: 0;
 }
-.pd-session-label {
-	font-size: 12px;
-	font-weight: 700;
-	color: var(--text-muted);
-	letter-spacing: 0.04em;
-	margin: 8px 0 2px;
-}
-.pd-session-label:first-child {
-	margin-top: 0;
-}
 .pd-session-h {
 	font-size: 13px;
 	font-weight: 600;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+.pd-session-badge {
+	font-size: 11px;
+	font-weight: 400;
+	color: var(--text-muted);
+	margin-left: 8px;
+}
+.pd-session-goal {
+	font-size: 12px;
+	color: var(--text-normal);
+	margin-top: 3px;
+	overflow-wrap: anywhere;
 }
 .pd-session-meta {
 	font-size: 12px;

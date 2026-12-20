@@ -22,6 +22,10 @@ export interface FeishuSession {
 	status: string;
 	/** 锚定文档：obsidian:// 链接解出的 vault 相对路径；非 obsidian 链接 / 空 → null */
 	anchorPath: string | null;
+	/** session ID（与 goal-guard 会话目录名配对用） */
+	sessionId: string;
+	/** 管的口（主题归属）：登记时的目标快照，无 goal-guard 数据时当目标兜底 */
+	goal: string;
 }
 
 type ChildProcess = typeof import('child_process');
@@ -70,7 +74,7 @@ export interface RecordListResult {
  * 各列按返回的 data.fields（列名）定位——lark-cli 对不存在的字段名不报错、只是跳过（进 ignored_fields），
  * 按列序解析会在表里字段改名时静默错位。锚定文档一列：有「锚定文档」用它，没有再认旧名「落档文档」。
  * 单选/多选字段返回的是数组，取第一个；链接单元格取 obsidian:// 的 file 参数。
- * 输出里没有 fields 时退回固定的投影列序：对话名称 / 助手 / 状态 / 锚定文档 / session ID。
+ * 输出里没有 fields 时退回固定的投影列序：对话名称 / 助手 / 状态 / 锚定文档 / session ID / 管的口（主题归属）。
  */
 export function parseRecordList(jsonText: string): RecordListResult {
 	let j: {
@@ -92,6 +96,8 @@ export function parseRecordList(jsonText: string): RecordListResult {
 	const iStatus = names.length ? col('状态') : 2;
 	const iAnchorNew = names.length ? col('锚定文档') : 3;
 	const iAnchor = iAnchorNew >= 0 ? iAnchorNew : names.length ? col('落档文档') : -1;
+	const iSid = names.length ? col('session ID') : 4;
+	const iGoal = names.length ? col('管的口（主题归属）', '管的口') : 5;
 	const sessions: FeishuSession[] = [];
 	for (const row of rows) {
 		if (!Array.isArray(row)) continue;
@@ -109,6 +115,8 @@ export function parseRecordList(jsonText: string): RecordListResult {
 			assistant: pick(iAssistant),
 			status: pick(iStatus),
 			anchorPath: anchor ? pathFromObsidianUrl(anchor.url) : null,
+			sessionId: pick(iSid).trim(),
+			goal: pick(iGoal).trim(),
 		});
 	}
 	return { ok: j.ok === true, identity, sessions };
@@ -136,6 +144,9 @@ function runOnce(cp: ChildProcess, cfg: FeishuConfig, identity: 'user' | 'bot'):
 			'落档文档',
 			'--field-id',
 			'session ID',
+			// 管的口（主题归属）：登记时的目标快照，goal-guard 数据不在本机时当目标兜底
+			'--field-id',
+			'管的口（主题归属）',
 			'--format',
 			'json',
 			'--limit',

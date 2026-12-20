@@ -375,3 +375,64 @@ export function runChecks(c: Computed): Check[] {
 		{ name: '静默预警 ⊆ 进行', ok: c.stale.every(w => w.status === '进行') },
 	];
 }
+
+/* ---------- 会话合并：一行 = 一通会话（goal-guard × 飞书台账按 session ID 配对，0.6.4） ---------- */
+
+/**
+ * 会话 ID 归一化：goal-guard 目录名与台账 session ID 的写法不完全一致
+ * （ZCode 是 sess_<uuid>、台账可能存裸 uuid），去前缀、去空白、不分大小写后比对。
+ * doubao- / local- 前缀两边同形态，原样保留。
+ */
+export function normSessionId(id: string): string {
+	return (id ?? '').trim().replace(/^sess_/i, '').toLowerCase();
+}
+
+/** 会话卡里的一行：一通会话。goal / detail 为空字符串 = 不显示该行。 */
+export interface SessionRow {
+	/** 行头主文本：台账行 = 对话名称；纯 goal-guard 行 = 目标一句话 */
+	title: string;
+	/** 行头徽标：台账行 = 助手（+ · 状态）；纯 goal-guard 行 = goal-guard */
+	badge: string;
+	/** 目标一句话：配上的用 goal-guard headline，配不上的用台账「管的口」兜底 */
+	goal: string;
+	/** updated · 直接 n · 相关 n · 偏离 n（仅配到 goal-guard 数据的行） */
+	detail: string;
+}
+
+/**
+ * 把某项工作下的两路会话合并成一行一会话：
+ * - 台账行为主行，按 session ID 配到的 goal-guard 会话提供目标与判定（goal-guard 是目标真相源）；
+ * - 配不到的台账行用「管的口」列兜底当目标（如 goal-guard 在另一台机器上的会话）；
+ * - 没登记台账的 goal-guard 会话自成一行，不丢。
+ * 入参都是已按锚定文档过滤到这项工作的两路会话。
+ */
+export function mergeSessions(guard: GuardSession[], feishu: FeishuSession[]): SessionRow[] {
+	const unused = new Set(guard);
+	const bySid = new Map<string, GuardSession>();
+	for (const g of guard) {
+		const k = normSessionId(g.sid);
+		if (k && !bySid.has(k)) bySid.set(k, g);
+	}
+	const rows: SessionRow[] = feishu.map(fs => {
+		const g = bySid.get(normSessionId(fs.sessionId));
+		if (g) unused.delete(g);
+		const badge = [fs.assistant, fs.status].filter(Boolean).join(' · ');
+		return {
+			title: fs.name,
+			badge,
+			goal: g ? g.headline : fs.goal,
+			detail: g
+				? `${g.updated} · 直接 ${g.verdicts.on} · 相关 ${g.verdicts.partial} · 偏离 ${g.verdicts.off}`
+				: '',
+		};
+	});
+	for (const g of unused) {
+		rows.push({
+			title: g.headline,
+			badge: 'goal-guard',
+			goal: '',
+			detail: `${g.updated} · 直接 ${g.verdicts.on} · 相关 ${g.verdicts.partial} · 偏离 ${g.verdicts.off}`,
+		});
+	}
+	return rows;
+}

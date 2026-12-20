@@ -32,9 +32,22 @@ test('parseRecordList：按列名解析，列序打乱也不错位；单选取�
 	assert.equal(r.ok, true);
 	assert.equal(r.identity, 'bot');
 	assert.deepEqual(r.sessions, [
-		{ name: '植物养护技术', assistant: 'ZCode', status: '活跃', anchorPath: 'docs/工作说明.md' },
-		{ name: '资料存放分类', assistant: 'WorkBuddy', status: '', anchorPath: null },
+		{ name: '植物养护技术', assistant: 'ZCode', status: '活跃', anchorPath: 'docs/工作说明.md', sessionId: 'sess_b5ff5018', goal: '' },
+		{ name: '资料存放分类', assistant: 'WorkBuddy', status: '', anchorPath: null, sessionId: 'sess_x', goal: '' },
 	]);
+});
+
+test('parseRecordList：session ID 与管的口（主题归属）按列名解析，简写「管的口」也认', () => {
+	const r = parseRecordList(
+		pack(
+			['管的口（主题归属）', '对话名称', 'session ID'],
+			[['迭代优化 QuotaDeck 软件', 'QuotaDeck', 'sess_c8db6d5e']],
+		),
+	);
+	assert.equal(r.sessions[0].sessionId, 'sess_c8db6d5e');
+	assert.equal(r.sessions[0].goal, '迭代优化 QuotaDeck 软件');
+	const short = parseRecordList(pack(['管的口', '对话名称'], [['目标甲', '甲']]));
+	assert.equal(short.sessions[0].goal, '目标甲');
 });
 
 test('parseRecordList：锚定文档一列认旧名「落档文档」——表里字段改名前后都读得到', () => {
@@ -57,7 +70,9 @@ test('parseRecordList：表里没有锚定文档一列时，不会把别的列�
 			],
 		}),
 	);
-	assert.deepEqual(r.sessions, [{ name: '植物养护技术', assistant: 'ZCode', status: '活跃', anchorPath: null }]);
+	assert.deepEqual(r.sessions, [
+		{ name: '植物养护技术', assistant: 'ZCode', status: '活跃', anchorPath: null, sessionId: 'sess_b5ff5018', goal: '' },
+	]);
 });
 
 test('parseRecordList：输出里没有列名时退回固定列序；纯文本与空单元格不解出路径', () => {
@@ -67,8 +82,8 @@ test('parseRecordList：输出里没有列名时退回固定列序；纯文本�
 			identity: 'bot',
 			data: {
 				data: [
-					['植物养护技术', ['ZCode'], ['活跃'], LINK, 'sess_b5ff5018'],
-					['资料存放分类', null, null, null, 'sess_x'],
+					['植物养护技术', ['ZCode'], ['活跃'], LINK, 'sess_b5ff5018', '养护台账主线'],
+					['资料存放分类', null, null, null, 'sess_x', ''],
 					['纯文本锚点', ['Hermes'], ['活跃'], '不是链接', 'sess_y'],
 					{ 不是行: true },
 				],
@@ -76,9 +91,21 @@ test('parseRecordList：输出里没有列名时退回固定列序；纯文本�
 		}),
 	);
 	assert.equal(r.sessions.length, 3);
-	assert.deepEqual(r.sessions[0], { name: '植物养护技术', assistant: 'ZCode', status: '活跃', anchorPath: 'docs/工作说明.md' });
+	assert.deepEqual(r.sessions[0], {
+		name: '植物养护技术',
+		assistant: 'ZCode',
+		status: '活跃',
+		anchorPath: 'docs/工作说明.md',
+		sessionId: 'sess_b5ff5018',
+		goal: '养护台账主线',
+	});
 	assert.equal(r.sessions[1].anchorPath, null);
 	assert.equal(r.sessions[2].anchorPath, null);
+	// 旧投影只有 5 列（没有管的口）时不报错，goal 为空
+	const five = parseRecordList(
+		JSON.stringify({ ok: true, identity: 'bot', data: { data: [['甲', ['ZCode'], ['活跃'], null, 'sess_1']] } }),
+	);
+	assert.deepEqual(five.sessions[0], { name: '甲', assistant: 'ZCode', status: '活跃', anchorPath: null, sessionId: 'sess_1', goal: '' });
 });
 
 test('parseRecordList：ok=false / 坏 JSON / 空数据', () => {
