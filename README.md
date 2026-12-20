@@ -28,13 +28,13 @@ Write a `status` property on a note with one of the five stages: 计划 (plan) /
 
 ## The Feishu ledger (optional, read-only)
 
-Fill four fields in the plugin settings (lark-cli path / base token / table id / profile) and ProgressDeck reads your 「会话登记」 table via lark-cli: user identity first, bot fallback, results cached for 10 minutes. The table is expected to contain 对话名称 / 助手 / 状态 / 落档文档 / 所属工作 / session ID. Leave anything empty or remove lark-cli and the workbench simply hides the Feishu rows.
+Fill four fields in the plugin settings (lark-cli path / base token / table id / profile) and ProgressDeck reads your 「会话登记」 table via lark-cli: user identity first, bot fallback, results cached for 10 minutes. The table is expected to contain 对话名称 / 助手 / 状态 / 锚定文档 (the old field name 落档文档 is still accepted) / session ID. Leave anything empty or remove lark-cli and the workbench simply hides the Feishu rows.
 
 ## Development
 
 ```bash
 npm install
-npm test          # 37 unit tests
+npm test          # 41 unit tests
 npm run build     # type check + bundle
 npm run install:vault -- <vault path>   # build & copy into a vault
 ```
@@ -63,7 +63,7 @@ ProgressDeck 是一个 Obsidian 工作进展工作台插件，用来跟进**并�
 - **域树**：多级域路径从工作文档自动生长；拖放归域（带撤销）、右键重命名（批量改前缀）、两个入口新建子域；「全部工作」不接受投放、拖到「未归域」= 清空
 - **工作台内修改**：详情页状态下拉 / 优先级下拉 / 域下拉 / 下一步输入 / 回顾日期（带清除），约 1 秒写回文档属性
 - **三个跟进信号**：勾选率（正文 `- [ ]`）、最近动静（修改时间 → 静默 N 天）、下一步 + 下次回顾（`review` 到期进待回顾表）；`status: 完成` 却没打 `#Archive` 会进「待补」提醒
-- **会话（只读）**：goal-guard 会话按落档锚点挂接；飞书「会话登记」台账经 lark-cli 挂接（user 优先 bot 兜底、10 分钟缓存）。两源都不可用时自动隐藏，工作台照常
+- **会话（只读）**：goal-guard 会话按锚定文档挂接；飞书「会话登记」台账按「锚定文档」字段经 lark-cli 挂接（user 优先 bot 兜底、10 分钟缓存）。两源都不可用时自动隐藏，工作台照常
 - **布局**：只用 Obsidian 主题变量（深浅色跟随）；三栏 → 单栏自适应，塞进侧边栏也能用
 
 ### 安装
@@ -73,13 +73,13 @@ ProgressDeck 是一个 Obsidian 工作进展工作台插件，用来跟进**并�
 
 ### 飞书台账（可选，只读）
 
-在设置页填四项（lark-cli 路径 / base token / table id / profile），ProgressDeck 会经 lark-cli 读取你的「会话登记」表：user 身份优先、失败退 bot，结果缓存 10 分钟。表内需含 对话名称 / 助手 / 状态 / 落档文档 / 所属工作 / session ID 字段。任何一项留空或 lark-cli 不在，工作台只是隐藏飞书行，其余照常。
+在设置页填四项（lark-cli 路径 / base token / table id / profile），ProgressDeck 会经 lark-cli 读取你的「会话登记」表：user 身份优先、失败退 bot，结果缓存 10 分钟。表内需含 对话名称 / 助手 / 状态 / 锚定文档（旧名「落档文档」仍认）/ session ID 字段。任何一项留空或 lark-cli 不在，工作台只是隐藏飞书行，其余照常。
 
 ### 开发
 
 ```bash
 npm install
-npm test          # 37 项单元测试
+npm test          # 41 项单元测试
 npm run build     # 类型检查 + 打包
 npm run install:vault -- <库路径>   # 构建并装进某个库
 ```

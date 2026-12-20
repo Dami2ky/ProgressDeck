@@ -442,7 +442,7 @@ function workHtml(w: Work, c: Computed): string {
 	const pathLower = w.path.toLowerCase();
 	const mySessions = (c.sessions ?? []).filter(s => s.anchors.some(a => a.toLowerCase() === pathLower));
 	const feishuRows = (c.feishuSessions ?? []).filter(
-		s => s.workPath?.toLowerCase() === pathLower || s.archivedPath?.toLowerCase() === pathLower,
+		s => s.anchorPath?.toLowerCase() === pathLower,
 	);
 	const sessionGroups: { label: string; rows: { headline: string; meta: string }[] }[] = [
 		{
@@ -453,7 +453,7 @@ function workHtml(w: Work, c: Computed): string {
 			})),
 		},
 		{
-			label: '飞书落档文件',
+			label: '飞书锚定会话',
 			rows: feishuRows.map(s => ({ headline: s.name, meta: `${s.assistant}${s.status ? ' · ' + s.status : ''}` })),
 		},
 	].filter(g => g.rows.length);
@@ -461,7 +461,7 @@ function workHtml(w: Work, c: Computed): string {
 	const sessionCard = sessionTotal
 		? card(
 				`会话${count(sessionTotal)}`,
-				'会话目标 = goal-guard 落档锚点；飞书落档文件 = 台账「所属工作 / 落档文档」（只读）',
+				'会话目标 = goal-guard 锚定文档；飞书锚定会话 = 台账「锚定文档」（只读）',
 				`<div class="pd-sessions">${sessionGroups
 					.map(
 						g =>

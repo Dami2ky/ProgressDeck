@@ -1,8 +1,8 @@
 /**
  * goal-guard 会话目录读取（~/.goal-guard/sessions/<SID>/）——只读。
- * goal.md：人读区 + 尾部最后一个 <!-- ... --> 注释里的内嵌 JSON（headline / criteria / docs 落档锚点 / updated）。
+ * goal.md：人读区 + 尾部最后一个 <!-- ... --> 注释里的内嵌 JSON（headline / criteria / docs 锚定文档 / updated）。
  * log.mdl：JSONL 判定流（ts / item / verdict on|partial|off / reason / ignored）。
- * 挂接规则：会话的落档锚点与工作文档路径精确对应（不分大小写）。
+ * 挂接规则：会话的锚定文档与工作文档路径精确对应（不分大小写）。
  * fs 用动态 import，移动端拿不到时返回空数组（降级：工作台照常，只是没有会话信息）。
  */
 
@@ -18,7 +18,7 @@ export interface GuardSession {
 	headline: string;
 	/** goal.md 的 updated 时间（字符串原样） */
 	updated: string;
-	/** 落档锚点：vault 相对路径 */
+	/** 锚定文档：vault 相对路径 */
 	anchors: string[];
 	verdicts: GuardVerdicts;
 	/** 判定流最后修改时间，用于排序 */

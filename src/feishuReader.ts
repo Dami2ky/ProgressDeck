@@ -1,6 +1,7 @@
 /**
  * 飞书「会话登记」表读取（lark-cli 只读）——P3 会话增强第二步。
- * 行矩阵按调用方 --field-id 的投影顺序返回；身份 user 优先、失败退 bot；
+ * 按返回的列名解析，不依赖列序；锚定文档一列新旧两个名字都认（「锚定文档」/ 旧名「落档文档」），
+ * 表里字段改名不断档。身份 user 优先、失败退 bot；
  * 缓存由调用方负责（这里只管一次读取与解析）。
  * 移动端无 child_process → 降级空数组。
  */
@@ -19,10 +20,8 @@ export interface FeishuSession {
 	name: string;
 	assistant: string;
 	status: string;
-	/** 落档文档：obsidian:// 链接解出的 vault 相对路径；跨库 / 飞书链接 / 空 → null */
-	archivedPath: string | null;
-	/** 所属工作：同上解析 */
-	workPath: string | null;
+	/** 锚定文档：obsidian:// 链接解出的 vault 相对路径；非 obsidian 链接 / 空 → null */
+	anchorPath: string | null;
 }
 
 type ChildProcess = typeof import('child_process');
@@ -68,14 +67,16 @@ export interface RecordListResult {
 
 /**
  * 解析 +record-list --format json 的输出。
- * 列序 = 调用方投影顺序：对话名称 / 助手 / 状态 / 落档文档 / 所属工作 / session ID。
+ * 各列按返回的 data.fields（列名）定位——lark-cli 对不存在的字段名不报错、只是跳过（进 ignored_fields），
+ * 按列序解析会在表里字段改名时静默错位。锚定文档一列：有「锚定文档」用它，没有再认旧名「落档文档」。
  * 单选/多选字段返回的是数组，取第一个；链接单元格取 obsidian:// 的 file 参数。
+ * 输出里没有 fields 时退回固定的投影列序：对话名称 / 助手 / 状态 / 锚定文档 / session ID。
  */
 export function parseRecordList(jsonText: string): RecordListResult {
 	let j: {
 		ok?: unknown;
 		identity?: unknown;
-		data?: { data?: unknown };
+		data?: { data?: unknown; fields?: unknown };
 	};
 	try {
 		j = JSON.parse(jsonText);
@@ -84,24 +85,30 @@ export function parseRecordList(jsonText: string): RecordListResult {
 	}
 	const identity = typeof j.identity === 'string' ? j.identity : '';
 	const rows = Array.isArray(j.data?.data) ? (j.data?.data as unknown[]) : [];
+	const names = Array.isArray(j.data?.fields) ? (j.data.fields as unknown[]).map(x => (typeof x === 'string' ? x : '')) : [];
+	const col = (...cands: string[]): number => names.findIndex(n => cands.includes(n));
+	const iName = names.length ? col('对话名称') : 0;
+	const iAssistant = names.length ? col('助手') : 1;
+	const iStatus = names.length ? col('状态') : 2;
+	const iAnchorNew = names.length ? col('锚定文档') : 3;
+	const iAnchor = iAnchorNew >= 0 ? iAnchorNew : names.length ? col('落档文档') : -1;
 	const sessions: FeishuSession[] = [];
 	for (const row of rows) {
 		if (!Array.isArray(row)) continue;
 		const pick = (i: number): string => {
+			if (i < 0) return '';
 			const v = row[i];
 			if (Array.isArray(v)) return typeof v[0] === 'string' ? v[0] : '';
 			return typeof v === 'string' ? v : '';
 		};
-		const archived = parseMdLink(typeof row[3] === 'string' ? row[3] : null);
-		const work = parseMdLink(typeof row[4] === 'string' ? row[4] : null);
-		const name = pick(0);
+		const anchor = iAnchor >= 0 && typeof row[iAnchor] === 'string' ? parseMdLink(row[iAnchor]) : null;
+		const name = pick(iName);
 		if (!name) continue;
 		sessions.push({
 			name,
-			assistant: pick(1),
-			status: pick(2),
-			archivedPath: archived ? pathFromObsidianUrl(archived.url) : null,
-			workPath: work ? pathFromObsidianUrl(work.url) : null,
+			assistant: pick(iAssistant),
+			status: pick(iStatus),
+			anchorPath: anchor ? pathFromObsidianUrl(anchor.url) : null,
 		});
 	}
 	return { ok: j.ok === true, identity, sessions };
@@ -122,10 +129,11 @@ function runOnce(cp: ChildProcess, cfg: FeishuConfig, identity: 'user' | 'bot'):
 			'助手',
 			'--field-id',
 			'状态',
+			// 锚定文档一列新旧两个名字都请求：表里只会存在一个，lark-cli 会忽略不存在的那个
+			'--field-id',
+			'锚定文档',
 			'--field-id',
 			'落档文档',
-			'--field-id',
-			'所属工作',
 			'--field-id',
 			'session ID',
 			'--format',
@@ -153,7 +161,7 @@ function runOnce(cp: ChildProcess, cfg: FeishuConfig, identity: 'user' | 'bot'):
 export async function readFeishuSessions(cfg: FeishuConfig): Promise<FeishuSession[]> {
 	const cp = childProcess();
 	if (!cp || !cfg.cliPath || !cfg.baseToken || !cfg.tableId) return [];
-	for (const identity of ['user', 'bot'] as const) {
+	for (const identity of ['user' as const, 'bot' as const]) {
 		try {
 			const text = await runOnce(cp, cfg, identity);
 			const parsed = parseRecordList(text);

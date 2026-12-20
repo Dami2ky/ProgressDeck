@@ -2,14 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseMdLink, parseRecordList, pathFromObsidianUrl } from '../src/feishuReader';
 
-const ROW = [
-	'植物养护技术',
-	['ZCode'],
-	['活跃'],
-	'[docs/工作说明.md](obsidian://open?vault=TestVault&file=docs%2F%E5%B7%A5%E4%BD%9C%E8%AF%B4%E6%98%8E.md)',
-	null,
-	'sess_b5ff5018-bc6e-462d-a920-858d7dfb9582',
-];
+const LINK = '[docs/工作说明.md](obsidian://open?vault=TestVault&file=docs%2F%E5%B7%A5%E4%BD%9C%E8%AF%B4%E6%98%8E.md)';
+
+/** 按 lark-cli 的真实输出拼一份：fields 是列名，data 是行矩阵（列序与 fields 一致）。 */
+const pack = (fields: string[], rows: unknown[][], extra: Record<string, unknown> = {}) =>
+	JSON.stringify({ ok: true, identity: 'bot', data: { fields, data: rows, ...extra } });
 
 test('pathFromObsidianUrl：file 参数已解码；非 obsidian 链接返回 null', () => {
 	assert.equal(pathFromObsidianUrl('obsidian://open?vault=TestVault&file=docs%2F%E5%AE%A1%E6%89%B9%E6%B5%81.md'), 'docs/审批流.md');
@@ -25,24 +22,63 @@ test('parseMdLink：markdown 链接拆出文字与 URL', () => {
 	assert.equal(parseMdLink('纯文本'), null);
 });
 
-test('parseRecordList：矩阵按投影列序解析，单选取第一个，跨库链接不解出路径', () => {
-	const json = JSON.stringify({
-		ok: true,
-		identity: 'bot',
-		data: { data: [ROW, ['资料存放分类', null, null, null, null, 'sess_x'], { 不是行: true }] },
-	});
-	const r = parseRecordList(json);
+test('parseRecordList：按列名解析，列序打乱也不错位；单选取第一个', () => {
+	const r = parseRecordList(
+		pack(['助手', 'session ID', '锚定文档', '对话名称', '状态'], [
+			[['ZCode'], 'sess_b5ff5018', LINK, '植物养护技术', ['活跃']],
+			['WorkBuddy', 'sess_x', null, '资料存放分类', null],
+		]),
+	);
 	assert.equal(r.ok, true);
 	assert.equal(r.identity, 'bot');
-	assert.equal(r.sessions.length, 2);
-	assert.deepEqual(r.sessions[0], {
-		name: '植物养护技术',
-		assistant: 'ZCode',
-		status: '活跃',
-		archivedPath: 'docs/工作说明.md',
-		workPath: null,
-	});
-	assert.equal(r.sessions[1].archivedPath, null);
+	assert.deepEqual(r.sessions, [
+		{ name: '植物养护技术', assistant: 'ZCode', status: '活跃', anchorPath: 'docs/工作说明.md' },
+		{ name: '资料存放分类', assistant: 'WorkBuddy', status: '', anchorPath: null },
+	]);
+});
+
+test('parseRecordList：锚定文档一列认旧名「落档文档」——表里字段改名前后都读得到', () => {
+	const r = parseRecordList(pack(['对话名称', '助手', '状态', '落档文档', 'session ID'], [['植物养护技术', ['ZCode'], ['活跃'], LINK, 'sess_1']]));
+	assert.equal(r.sessions[0].anchorPath, 'docs/工作说明.md');
+});
+
+test('parseRecordList：新旧两列都在时取「锚定文档」', () => {
+	const other = '[docs/另一篇.md](obsidian://open?vault=TestVault&file=docs%2F%E5%8F%A6%E4%B8%80%E7%AF%87.md)';
+	const r = parseRecordList(pack(['对话名称', '落档文档', '锚定文档'], [['甲', other, LINK]]));
+	assert.equal(r.sessions[0].anchorPath, 'docs/工作说明.md');
+});
+
+test('parseRecordList：表里没有锚定文档一列时，不会把别的列错读成它（字段改名静默错位的回归）', () => {
+	const r = parseRecordList(
+		pack(['对话名称', '助手', '状态', 'session ID'], [['植物养护技术', ['ZCode'], ['活跃'], 'sess_b5ff5018']], {
+			ignored_fields: [
+				{ id: '锚定文档', name: '锚定文档' },
+				{ id: '落档文档', name: '落档文档' },
+			],
+		}),
+	);
+	assert.deepEqual(r.sessions, [{ name: '植物养护技术', assistant: 'ZCode', status: '活跃', anchorPath: null }]);
+});
+
+test('parseRecordList：输出里没有列名时退回固定列序；纯文本与空单元格不解出路径', () => {
+	const r = parseRecordList(
+		JSON.stringify({
+			ok: true,
+			identity: 'bot',
+			data: {
+				data: [
+					['植物养护技术', ['ZCode'], ['活跃'], LINK, 'sess_b5ff5018'],
+					['资料存放分类', null, null, null, 'sess_x'],
+					['纯文本锚点', ['Hermes'], ['活跃'], '不是链接', 'sess_y'],
+					{ 不是行: true },
+				],
+			},
+		}),
+	);
+	assert.equal(r.sessions.length, 3);
+	assert.deepEqual(r.sessions[0], { name: '植物养护技术', assistant: 'ZCode', status: '活跃', anchorPath: 'docs/工作说明.md' });
+	assert.equal(r.sessions[1].anchorPath, null);
+	assert.equal(r.sessions[2].anchorPath, null);
 });
 
 test('parseRecordList：ok=false / 坏 JSON / 空数据', () => {
