@@ -96,8 +96,6 @@ export interface Settings {
 	feishuBaseToken: string;
 	feishuTableId: string;
 	larkProfile: string;
-	/** 本机设备名：会话卡行头标注本机会话的来源设备（如 MBP14）；空 = 显示「本机」 */
-	deviceName: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -109,7 +107,6 @@ export const DEFAULT_SETTINGS: Settings = {
 	feishuBaseToken: '',
 	feishuTableId: '',
 	larkProfile: '',
-	deviceName: '',
 };
 
 /** 插件从库里读出的一轮数据，交给视图去算、去画。 */
@@ -403,23 +400,21 @@ export interface SessionRow {
 }
 
 /**
- * 把某项工作下的两路会话合并成一行一会话：
+ * 把某项工作下的两路会话合并成一行一会话（0.6.6 起：会话 = 台账里登记过的对话）：
  * - 台账行为主行，按 session ID 配到的 goal-guard 会话提供目标与判定（goal-guard 是目标真相源）；
  * - 配不到的台账行用「管的口」列兜底当目标（如 goal-guard 在另一台机器上的会话）；
- * - 没登记台账的 goal-guard 会话自成一行，不丢；
- * - 行头徽标带来源设备：台账行用「设备」列，纯 goal-guard 行必然是本机会话，用 localDevice。
+ * - 只登记了 goal-guard、没有台账条目的会话**不显示**（2026-12-20 Damien 定：没登记就没有会话行），
+ *   goal-guard 数据仅用于给台账行配目标与判定。
  * 入参都是已按锚定文档过滤到这项工作的两路会话。
  */
-export function mergeSessions(guard: GuardSession[], feishu: FeishuSession[], localDevice = '本机'): SessionRow[] {
-	const unused = new Set(guard);
+export function mergeSessions(guard: GuardSession[], feishu: FeishuSession[]): SessionRow[] {
 	const bySid = new Map<string, GuardSession>();
 	for (const g of guard) {
 		const k = normSessionId(g.sid);
 		if (k && !bySid.has(k)) bySid.set(k, g);
 	}
-	const rows: SessionRow[] = feishu.map(fs => {
+	return feishu.map(fs => {
 		const g = bySid.get(normSessionId(fs.sessionId));
-		if (g) unused.delete(g);
 		const badge = [fs.device, fs.assistant, fs.status].filter(Boolean).join(' · ');
 		return {
 			title: fs.name,
@@ -430,13 +425,4 @@ export function mergeSessions(guard: GuardSession[], feishu: FeishuSession[], lo
 				: '',
 		};
 	});
-	for (const g of unused) {
-		rows.push({
-			title: g.headline,
-			badge: [localDevice, 'goal-guard'].filter(Boolean).join(' · '),
-			goal: '',
-			detail: `${g.updated} · 直接 ${g.verdicts.on} · 相关 ${g.verdicts.partial} · 偏离 ${g.verdicts.off}`,
-		});
-	}
-	return rows;
 }

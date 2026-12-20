@@ -307,13 +307,10 @@ test('mergeSessions：配不到 goal-guard 的台账行用「管的口」兜底�
 		[guardOf('sess_other', '别的会话')],
 		[feishuOf({ name: 'ECS飞书会话', assistant: 'Hermes', sessionId: '20261218_120549_x', goal: 'ECS 资料同步' })],
 	);
-	assert.deepEqual(rows, [
-		{ title: 'ECS飞书会话', badge: 'Hermes · 活跃', goal: 'ECS 资料同步', detail: '' },
-		{ title: '别的会话', badge: '本机 · goal-guard', goal: '', detail: '2026-12-20 00:56:19 · 直接 3 · 相关 1 · 偏离 0' },
-	]);
+	assert.deepEqual(rows, [{ title: 'ECS飞书会话', badge: 'Hermes · 活跃', goal: 'ECS 资料同步', detail: '' }]);
 });
 
-test('mergeSessions：没登记台账的 goal-guard 会话自成一行不丢；配走的不重复出现', () => {
+test('mergeSessions：只登记了 goal-guard、没台账条目的会话不显示（0.6.6 Damien 定）；配走的不重复出现', () => {
 	const g1 = guardOf('sess_paired', '配上的会话');
 	const g2 = guardOf('sess_alone', '只登记了 goal-guard 的会话');
 	const rows = mergeSessions(
@@ -322,20 +319,21 @@ test('mergeSessions：没登记台账的 goal-guard 会话自成一行不丢；�
 	);
 	assert.deepEqual(rows, [
 		{ title: 'QuotaDeck', badge: 'ZCode', goal: '配上的会话', detail: '2026-12-20 00:56:19 · 直接 3 · 相关 1 · 偏离 0' },
-		{ title: '只登记了 goal-guard 的会话', badge: '本机 · goal-guard', goal: '', detail: '2026-12-20 00:56:19 · 直接 3 · 相关 1 · 偏离 0' },
 	]);
+	// 只有一路 goal-guard 时（如 ZCode技能机制）= 会话 0
+	assert.deepEqual(mergeSessions([g2], []), []);
 });
 
-test('mergeSessions：徽标带来源设备——台账行用「设备」列，纯 goal-guard 行用本机设备名参数', () => {
+test('mergeSessions：徽标带来源设备——台账行用「设备」列（0.6.6 起不再有纯 goal-guard 行）', () => {
 	const rows = mergeSessions(
-		[guardOf('sess_alone', '独有会话')],
+		[],
 		[
 			feishuOf({ name: '甲', assistant: 'WorkBuddy', sessionId: 'x1', device: 'MBP14' }),
 			feishuOf({ name: '乙', assistant: 'Hermes', status: '', sessionId: 'x2', device: 'ECS' }),
+			feishuOf({ name: '丙', assistant: 'ZCode', sessionId: 'x3' }),
 		],
-		'MBP14',
 	);
-	assert.deepEqual(rows.map(r => r.badge), ['MBP14 · WorkBuddy · 活跃', 'ECS · Hermes', 'MBP14 · goal-guard']);
+	assert.deepEqual(rows.map(r => r.badge), ['MBP14 · WorkBuddy · 活跃', 'ECS · Hermes', 'ZCode · 活跃']);
 });
 
 test('mergeSessions：两路都空 = 无会话行；台账行缺 session ID 也能兜底显示', () => {

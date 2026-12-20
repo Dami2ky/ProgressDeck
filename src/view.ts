@@ -147,15 +147,7 @@ export class ProgressDeckView extends ItemView {
 		this.html('.pd-banner-slot', T.bannerHtml(g));
 		this.html('.pd-checkline', T.checklineHtml(g));
 		const keepFocus = !!keepSearch && keepSearch.ownerDocument.activeElement === keepSearch;
-		content.innerHTML = T.contentHtml(
-			g,
-			scoped,
-			this.ui,
-			this.foldedCards,
-			this.foldedGroups,
-			this.sortMode,
-			this.host.settings.deviceName.trim() || '本机',
-		);
+		content.innerHTML = T.contentHtml(g, scoped, this.ui, this.foldedCards, this.foldedGroups, this.sortMode);
 		root.classList.toggle('pd-ctx-open', this.ctxOpen);
 		root.classList.toggle('pd-dom-open', this.domOpen);
 		if (keepSearch) {
