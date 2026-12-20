@@ -206,12 +206,18 @@ export class ProgressDeckView extends ItemView {
 			case 'back':
 				this.back();
 				break;
-			case 'node':
-				this.ui.domain = path ?? 'ALL';
-				this.ui.q = '';
+			case 'node': {
+				// 详情页不随域筛选变化：在详情页上点域 = 退回工作列表看这个域，只换筛选的话主区毫无反应
+				const domain = path ?? 'ALL';
 				if (this.domOpen) this.domOpen = false; // 浮层里选完就收起
-				this.render();
+				if (this.ui.view === 'work') this.go({ view: 'dashboard', status: null, work: null, domain, q: '' });
+				else {
+					this.ui.domain = domain;
+					this.ui.q = '';
+					this.render();
+				}
 				break;
+			}
 			case 'toggle-ctx':
 				this.ctxOpen = !this.ctxOpen;
 				this.render();
