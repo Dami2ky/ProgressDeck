@@ -3,6 +3,7 @@
  * 所有来自文档的文字都经过 escapeHtml。
  */
 import {
+	anchorMatchesWork,
 	Computed,
 	PRIORITIES,
 	STATUS,
@@ -440,11 +441,8 @@ function workHtml(w: Work, c: Computed): string {
 		`<div class="pd-sig"><div class="pd-sig-l">下次回顾</div><div class="pd-sig-edit"><input type="date" class="pd-review-input" data-path="${p}" value="${w.review ? formatDate(w.review) : ''}">${
 			w.review ? `<button class="pd-link" data-action="clear-review" data-path="${p}" title="清除下次回顾">清除</button>` : ''
 		}</div></div>`;
-	const pathLower = w.path.toLowerCase();
-	const mySessions = (c.sessions ?? []).filter(s => s.anchors.some(a => a.toLowerCase() === pathLower));
-	const feishuRows = (c.feishuSessions ?? []).filter(
-		s => s.anchorPath?.toLowerCase() === pathLower,
-	);
+	const mySessions = (c.sessions ?? []).filter(s => s.anchors.some(a => anchorMatchesWork(a, w.path)));
+	const feishuRows = (c.feishuSessions ?? []).filter(s => anchorMatchesWork(s.anchorPath, w.path));
 	// 一行 = 一通会话：台账行 × goal-guard 按 session ID 配对（0.6.4；0.6.6 起只显示台账登记过的会话）
 	const sessionRows = mergeSessions(mySessions, feishuRows);
 	const sessionCard = sessionRows.length

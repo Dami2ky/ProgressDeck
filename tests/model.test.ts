@@ -11,6 +11,7 @@ import {
 	inDomain,
 	isPriority,
 	isStatus,
+	anchorMatchesWork,
 	mergeSessions,
 	normSessionId,
 	pctShares,
@@ -352,4 +353,14 @@ test('pickActiveFeishu：滤掉「删除」报废行；同一 session ID 只留�
 		feishuOf({ name: '无 ID 历史行乙' }),
 	];
 	assert.deepEqual(pickActiveFeishu(rows).map(s => s.name), ['活跃行', '无 ID 历史行甲', '无 ID 历史行乙']);
+});
+
+test('anchorMatchesWork：锚不带 .md 后缀也算匹配（0.6.8 宽容）；带后缀、大小写不敏感、空值不匹配', () => {
+	assert.equal(anchorMatchesWork('4.4.人文/4.设备系统/控制箱', '4.4.人文/4.设备系统/控制箱.md'), true);
+	assert.equal(anchorMatchesWork('4.4.人文/4.设备系统/控制箱.md', '4.4.人文/4.设备系统/控制箱.md'), true);
+	assert.equal(anchorMatchesWork('4.4.人文/4.设备系统/控制箱.MD', '4.4.人文/4.设备系统/控制箱.md'), true);
+	assert.equal(anchorMatchesWork('4.4.人文/4.设备系统/别的.md', '4.4.人文/4.设备系统/控制箱.md'), false);
+	assert.equal(anchorMatchesWork('4.4.人文/4.设备系统/控制箱', '4.4.人文/4.设备系统/控制'), false);
+	assert.equal(anchorMatchesWork(null, 'x.md'), false);
+	assert.equal(anchorMatchesWork('', 'x.md'), false);
 });

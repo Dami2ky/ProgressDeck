@@ -1,7 +1,7 @@
 {
 	"id": "progressdeck",
 	"name": "ProgressDeck",
-	"version": "0.6.7",
+	"version": "0.6.8",
 	"minAppVersion": "1.5.0",
 	"description": "学习、研究工作的进展工作台：按状态、域、优先级跟进并行的工作，进展由文档字段实时派生。",
 	"author": "Dami2ky",

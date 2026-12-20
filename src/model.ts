@@ -387,6 +387,17 @@ export function normSessionId(id: string): string {
 	return (id ?? '').trim().replace(/^sess_/i, '').toLowerCase();
 }
 
+/**
+ * 锚定文档 → 工作路径匹配（0.6.8 起后缀宽容）：Obsidian 链接的 file 参数允许不带 .md
+ * （合法变体，库里有手拼链接的存量），锚不带后缀时补上再比，都不分大小写。
+ */
+export function anchorMatchesWork(anchor: string | null | undefined, workPath: string): boolean {
+	if (!anchor) return false;
+	const a = anchor.trim().toLowerCase();
+	const p = workPath.trim().toLowerCase();
+	return a === p || a + '.md' === p;
+}
+
 /** 会话卡里的一行：一通会话。goal / detail 为空字符串 = 不显示该行。 */
 export interface SessionRow {
 	/** 行头主文本：台账行 = 对话名称；纯 goal-guard 行 = 目标一句话 */
