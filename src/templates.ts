@@ -428,7 +428,7 @@ export function fieldsText(w: Work): string {
 	].join('\n');
 }
 
-function workHtml(w: Work, c: Computed): string {
+function workHtml(w: Work, c: Computed, localDevice = '本机'): string {
 	const today = c.opts.today;
 	const ratio = checklistRatio(w);
 	const sd = silentDays(w, today);
@@ -446,7 +446,7 @@ function workHtml(w: Work, c: Computed): string {
 		s => s.anchorPath?.toLowerCase() === pathLower,
 	);
 	// 一行 = 一通会话：台账行 × goal-guard 按 session ID 配对（0.6.4，取代 0.5.2 的两组小标题）
-	const sessionRows = mergeSessions(mySessions, feishuRows);
+	const sessionRows = mergeSessions(mySessions, feishuRows, localDevice);
 	const sessionCard = sessionRows.length
 		? card(
 				`会话${count(sessionRows.length)}`,
@@ -523,11 +523,12 @@ export function contentHtml(
 	folded: ReadonlySet<string> = new Set<string>(),
 	foldedGroups: ReadonlySet<string> = new Set<string>(),
 	sortMode: SortMode = 'default',
+	localDevice = '本机',
 ): string {
 	if (ui.view === 'work') {
 		const w = g.works.find(x => x.path === ui.work);
 		return w
-			? workHtml(w, g)
+			? workHtml(w, g, localDevice)
 			: empty('找不到这项工作', '它可能已被改名或删除。', '<button class="pd-link" data-action="back">返回</button>');
 	}
 	if (ui.view === 'status') {

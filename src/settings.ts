@@ -84,6 +84,18 @@ export class ProgressDeckSettingTab extends PluginSettingTab {
 				});
 			});
 
+		containerEl.createEl('h3', { text: '会话卡' });
+		new Setting(containerEl)
+			.setName('本机设备名')
+			.setDesc('会话卡行头标注会话来源设备；台账行显示台账「设备」列的值，只登记了 goal-guard 的本机会话用这里的名字（如 MBP14）。留空 = 显示「本机」。')
+			.addText(text => {
+				text.setPlaceholder('MBP14').setValue(s.deviceName);
+				text.onChange(async value => {
+					s.deviceName = value.trim();
+					await save();
+				});
+			});
+
 		containerEl.createEl('h3', { text: '飞书台账（P3 会话增强，只读）' });
 		new Setting(containerEl)
 			.setName('lark-cli 路径')

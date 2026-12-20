@@ -276,6 +276,7 @@ const feishuOf = (over: Partial<FeishuSession> & { name: string }): FeishuSessio
 	anchorPath: null,
 	sessionId: '',
 	goal: '',
+	device: '',
 	...over,
 });
 
@@ -308,7 +309,7 @@ test('mergeSessions：配不到 goal-guard 的台账行用「管的口」兜底�
 	);
 	assert.deepEqual(rows, [
 		{ title: 'ECS飞书会话', badge: 'Hermes · 活跃', goal: 'ECS 资料同步', detail: '' },
-		{ title: '别的会话', badge: 'goal-guard', goal: '', detail: '2026-12-20 00:56:19 · 直接 3 · 相关 1 · 偏离 0' },
+		{ title: '别的会话', badge: '本机 · goal-guard', goal: '', detail: '2026-12-20 00:56:19 · 直接 3 · 相关 1 · 偏离 0' },
 	]);
 });
 
@@ -321,8 +322,20 @@ test('mergeSessions：没登记台账的 goal-guard 会话自成一行不丢；�
 	);
 	assert.deepEqual(rows, [
 		{ title: 'QuotaDeck', badge: 'ZCode', goal: '配上的会话', detail: '2026-12-20 00:56:19 · 直接 3 · 相关 1 · 偏离 0' },
-		{ title: '只登记了 goal-guard 的会话', badge: 'goal-guard', goal: '', detail: '2026-12-20 00:56:19 · 直接 3 · 相关 1 · 偏离 0' },
+		{ title: '只登记了 goal-guard 的会话', badge: '本机 · goal-guard', goal: '', detail: '2026-12-20 00:56:19 · 直接 3 · 相关 1 · 偏离 0' },
 	]);
+});
+
+test('mergeSessions：徽标带来源设备——台账行用「设备」列，纯 goal-guard 行用本机设备名参数', () => {
+	const rows = mergeSessions(
+		[guardOf('sess_alone', '独有会话')],
+		[
+			feishuOf({ name: '甲', assistant: 'WorkBuddy', sessionId: 'x1', device: 'MBP14' }),
+			feishuOf({ name: '乙', assistant: 'Hermes', status: '', sessionId: 'x2', device: 'ECS' }),
+		],
+		'MBP14',
+	);
+	assert.deepEqual(rows.map(r => r.badge), ['MBP14 · WorkBuddy · 活跃', 'ECS · Hermes', 'MBP14 · goal-guard']);
 });
 
 test('mergeSessions：两路都空 = 无会话行；台账行缺 session ID 也能兜底显示', () => {

@@ -32,8 +32,8 @@ test('parseRecordList：按列名解析，列序打乱也不错位；单选取�
 	assert.equal(r.ok, true);
 	assert.equal(r.identity, 'bot');
 	assert.deepEqual(r.sessions, [
-		{ name: '植物养护技术', assistant: 'ZCode', status: '活跃', anchorPath: 'docs/工作说明.md', sessionId: 'sess_b5ff5018', goal: '' },
-		{ name: '资料存放分类', assistant: 'WorkBuddy', status: '', anchorPath: null, sessionId: 'sess_x', goal: '' },
+		{ name: '植物养护技术', assistant: 'ZCode', status: '活跃', anchorPath: 'docs/工作说明.md', sessionId: 'sess_b5ff5018', goal: '', device: '' },
+		{ name: '资料存放分类', assistant: 'WorkBuddy', status: '', anchorPath: null, sessionId: 'sess_x', goal: '', device: '' },
 	]);
 });
 
@@ -71,7 +71,7 @@ test('parseRecordList：表里没有锚定文档一列时，不会把别的列�
 		}),
 	);
 	assert.deepEqual(r.sessions, [
-		{ name: '植物养护技术', assistant: 'ZCode', status: '活跃', anchorPath: null, sessionId: 'sess_b5ff5018', goal: '' },
+		{ name: '植物养护技术', assistant: 'ZCode', status: '活跃', anchorPath: null, sessionId: 'sess_b5ff5018', goal: '', device: '' },
 	]);
 });
 
@@ -98,6 +98,7 @@ test('parseRecordList：输出里没有列名时退回固定列序；纯文本�
 		anchorPath: 'docs/工作说明.md',
 		sessionId: 'sess_b5ff5018',
 		goal: '养护台账主线',
+		device: '',
 	});
 	assert.equal(r.sessions[1].anchorPath, null);
 	assert.equal(r.sessions[2].anchorPath, null);
@@ -105,7 +106,20 @@ test('parseRecordList：输出里没有列名时退回固定列序；纯文本�
 	const five = parseRecordList(
 		JSON.stringify({ ok: true, identity: 'bot', data: { data: [['甲', ['ZCode'], ['活跃'], null, 'sess_1']] } }),
 	);
-	assert.deepEqual(five.sessions[0], { name: '甲', assistant: 'ZCode', status: '活跃', anchorPath: null, sessionId: 'sess_1', goal: '' });
+	assert.deepEqual(five.sessions[0], { name: '甲', assistant: 'ZCode', status: '活跃', anchorPath: null, sessionId: 'sess_1', goal: '', device: '' });
+});
+
+test('parseRecordList：设备列按列名解析，多选多值用 / 连接；缺列时为空', () => {
+	const r = parseRecordList(
+		pack(['对话名称', '设备', 'session ID'], [
+			['甲', ['MBP14', 'iPhone15P'], 'sess_1'],
+			['乙', ['ECS'], 'sess_2'],
+			['丙', null, 'sess_3'],
+		]),
+	);
+	assert.deepEqual(r.sessions.map(s => s.device), ['MBP14/iPhone15P', 'ECS', '']);
+	const noCol = parseRecordList(pack(['对话名称', 'session ID'], [['丁', 'sess_4']]));
+	assert.equal(noCol.sessions[0].device, '');
 });
 
 test('parseRecordList：ok=false / 坏 JSON / 空数据', () => {

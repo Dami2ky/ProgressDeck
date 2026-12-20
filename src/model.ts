@@ -96,6 +96,8 @@ export interface Settings {
 	feishuBaseToken: string;
 	feishuTableId: string;
 	larkProfile: string;
+	/** 本机设备名：会话卡行头标注本机会话的来源设备（如 MBP14）；空 = 显示「本机」 */
+	deviceName: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -107,6 +109,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	feishuBaseToken: '',
 	feishuTableId: '',
 	larkProfile: '',
+	deviceName: '',
 };
 
 /** 插件从库里读出的一轮数据，交给视图去算、去画。 */
@@ -391,7 +394,7 @@ export function normSessionId(id: string): string {
 export interface SessionRow {
 	/** 行头主文本：台账行 = 对话名称；纯 goal-guard 行 = 目标一句话 */
 	title: string;
-	/** 行头徽标：台账行 = 助手（+ · 状态）；纯 goal-guard 行 = goal-guard */
+	/** 行头徽标：来源设备 · 助手（· 状态）；纯 goal-guard 行 = 本机设备 · goal-guard */
 	badge: string;
 	/** 目标一句话：配上的用 goal-guard headline，配不上的用台账「管的口」兜底 */
 	goal: string;
@@ -403,10 +406,11 @@ export interface SessionRow {
  * 把某项工作下的两路会话合并成一行一会话：
  * - 台账行为主行，按 session ID 配到的 goal-guard 会话提供目标与判定（goal-guard 是目标真相源）；
  * - 配不到的台账行用「管的口」列兜底当目标（如 goal-guard 在另一台机器上的会话）；
- * - 没登记台账的 goal-guard 会话自成一行，不丢。
+ * - 没登记台账的 goal-guard 会话自成一行，不丢；
+ * - 行头徽标带来源设备：台账行用「设备」列，纯 goal-guard 行必然是本机会话，用 localDevice。
  * 入参都是已按锚定文档过滤到这项工作的两路会话。
  */
-export function mergeSessions(guard: GuardSession[], feishu: FeishuSession[]): SessionRow[] {
+export function mergeSessions(guard: GuardSession[], feishu: FeishuSession[], localDevice = '本机'): SessionRow[] {
 	const unused = new Set(guard);
 	const bySid = new Map<string, GuardSession>();
 	for (const g of guard) {
@@ -416,7 +420,7 @@ export function mergeSessions(guard: GuardSession[], feishu: FeishuSession[]): S
 	const rows: SessionRow[] = feishu.map(fs => {
 		const g = bySid.get(normSessionId(fs.sessionId));
 		if (g) unused.delete(g);
-		const badge = [fs.assistant, fs.status].filter(Boolean).join(' · ');
+		const badge = [fs.device, fs.assistant, fs.status].filter(Boolean).join(' · ');
 		return {
 			title: fs.name,
 			badge,
@@ -429,7 +433,7 @@ export function mergeSessions(guard: GuardSession[], feishu: FeishuSession[]): S
 	for (const g of unused) {
 		rows.push({
 			title: g.headline,
-			badge: 'goal-guard',
+			badge: [localDevice, 'goal-guard'].filter(Boolean).join(' · '),
 			goal: '',
 			detail: `${g.updated} · 直接 ${g.verdicts.on} · 相关 ${g.verdicts.partial} · 偏离 ${g.verdicts.off}`,
 		});

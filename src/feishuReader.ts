@@ -26,6 +26,8 @@ export interface FeishuSession {
 	sessionId: string;
 	/** 管的口（主题归属）：登记时的目标快照，无 goal-guard 数据时当目标兜底 */
 	goal: string;
+	/** 设备（多选，多值用 / 连接）：会话卡行头标注来源设备 */
+	device: string;
 }
 
 type ChildProcess = typeof import('child_process');
@@ -98,6 +100,7 @@ export function parseRecordList(jsonText: string): RecordListResult {
 	const iAnchor = iAnchorNew >= 0 ? iAnchorNew : names.length ? col('落档文档') : -1;
 	const iSid = names.length ? col('session ID') : 4;
 	const iGoal = names.length ? col('管的口（主题归属）', '管的口') : 5;
+	const iDevice = names.length ? col('设备') : -1;
 	const sessions: FeishuSession[] = [];
 	for (const row of rows) {
 		if (!Array.isArray(row)) continue;
@@ -105,6 +108,13 @@ export function parseRecordList(jsonText: string): RecordListResult {
 			if (i < 0) return '';
 			const v = row[i];
 			if (Array.isArray(v)) return typeof v[0] === 'string' ? v[0] : '';
+			return typeof v === 'string' ? v : '';
+		};
+		// 设备是多选，可能多值（如 MBP14/iPhone15P），全部保留
+		const pickAll = (i: number): string => {
+			if (i < 0) return '';
+			const v = row[i];
+			if (Array.isArray(v)) return v.filter(x => typeof x === 'string').join('/');
 			return typeof v === 'string' ? v : '';
 		};
 		const anchor = iAnchor >= 0 && typeof row[iAnchor] === 'string' ? parseMdLink(row[iAnchor]) : null;
@@ -117,6 +127,7 @@ export function parseRecordList(jsonText: string): RecordListResult {
 			anchorPath: anchor ? pathFromObsidianUrl(anchor.url) : null,
 			sessionId: pick(iSid).trim(),
 			goal: pick(iGoal).trim(),
+			device: pickAll(iDevice).trim(),
 		});
 	}
 	return { ok: j.ok === true, identity, sessions };
@@ -147,6 +158,9 @@ function runOnce(cp: ChildProcess, cfg: FeishuConfig, identity: 'user' | 'bot'):
 			// 管的口（主题归属）：登记时的目标快照，goal-guard 数据不在本机时当目标兜底
 			'--field-id',
 			'管的口（主题归属）',
+			// 设备：会话卡行头标注来源设备
+			'--field-id',
+			'设备',
 			'--format',
 			'json',
 			'--limit',
