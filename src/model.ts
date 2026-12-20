@@ -426,3 +426,24 @@ export function mergeSessions(guard: GuardSession[], feishu: FeishuSession[]): S
 		};
 	});
 }
+
+/**
+ * 台账行的消费规则（0.6.7）：
+ * - 状态 =「删除」的行是判重/接管后留下的报废壳，不显示（与台账视图的状态筛选口径一致）；
+ * - 同一个 session ID 多行只留读入顺序里的第一条——双行残留时同一通会话不重复占行。
+ * 去重按归一化 session ID；没有 session ID 的行不参与去重（历史行原样保留）。
+ */
+export function pickActiveFeishu(sessions: FeishuSession[]): FeishuSession[] {
+	const seen = new Set<string>();
+	const out: FeishuSession[] = [];
+	for (const s of sessions) {
+		if (s.status.trim() === '删除') continue;
+		const k = normSessionId(s.sessionId);
+		if (k) {
+			if (seen.has(k)) continue;
+			seen.add(k);
+		}
+		out.push(s);
+	}
+	return out;
+}

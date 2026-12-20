@@ -3,7 +3,7 @@
  * 以 vault 里的文档为唯一真相源：status 在四档里的文档是「工作」，进展全部由文档字段派生。
  */
 import { getAllTags, MetadataCache, Notice, Plugin, TFile } from 'obsidian';
-import { DEFAULT_SETTINGS, PriorityName, Settings, Snapshot, StatusName } from './src/model';
+import { DEFAULT_SETTINGS, PriorityName, Settings, Snapshot, StatusName, pickActiveFeishu } from './src/model';
 import { readGuardSessionsHome } from './src/goalGuardReader';
 import { FeishuConfig, FeishuSession, readFeishuSessions } from './src/feishuReader';
 import { ProgressDeckSettingTab } from './src/settings';
@@ -74,7 +74,8 @@ export default class ProgressDeckPlugin extends Plugin {
 		const works = await collectWorks(this.deps());
 		const domainPaths = [...new Set(works.map(w => w.domain).filter((d): d is string => !!d))];
 		const sessions = readGuardSessionsHome();
-		const feishuSessions = this.feishuSessions();
+		// 台账消费规则：滤掉「删除」报废行、同 session ID 只留一条（0.6.7）；缓存保持原始数据
+		const feishuSessions = pickActiveFeishu(this.feishuSessions());
 		if (id !== this.buildId) return; // 期间又来了更新的一轮，这轮作废
 		this.snapshot = { works, domainPaths, sessions, feishuSessions, builtAt: Date.now() };
 		} catch (error) {

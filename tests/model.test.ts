@@ -14,6 +14,7 @@ import {
 	mergeSessions,
 	normSessionId,
 	pctShares,
+	pickActiveFeishu,
 	runChecks,
 	silentDays,
 	Work,
@@ -340,4 +341,15 @@ test('mergeSessions：两路都空 = 无会话行；台账行缺 session ID 也�
 	assert.deepEqual(mergeSessions([], []), []);
 	const rows = mergeSessions([], [feishuOf({ name: '甲', assistant: '', status: '' })]);
 	assert.deepEqual(rows, [{ title: '甲', badge: '', goal: '', detail: '' }]);
+});
+
+test('pickActiveFeishu：滤掉「删除」报废行；同一 session ID 只留第一条；无 ID 行不去重', () => {
+	const rows: FeishuSession[] = [
+		feishuOf({ name: '活跃行', sessionId: 'sess_d2e08977', status: '活跃' }),
+		feishuOf({ name: '删除行（同 sid 的报废壳）', sessionId: 'sess_d2e08977', status: '删除' }),
+		feishuOf({ name: '后到的重复行', sessionId: 'sess_d2e08977', status: '活跃' }),
+		feishuOf({ name: '无 ID 历史行甲' }),
+		feishuOf({ name: '无 ID 历史行乙' }),
+	];
+	assert.deepEqual(pickActiveFeishu(rows).map(s => s.name), ['活跃行', '无 ID 历史行甲', '无 ID 历史行乙']);
 });
