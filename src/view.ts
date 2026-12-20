@@ -137,8 +137,9 @@ export class ProgressDeckView extends ItemView {
 			return;
 		}
 		const scoped = compute(g.works.filter(w => inDomain(w, this.ui.domain)), g.opts);
-		this.text('.pd-brand-stats', T.brandStatsHtml(g));
-		this.html('.pd-tabs', T.tabsHtml(g, this.ui));
+		// 顶部计数与状态页签跟随域筛选（选域后显示该域的数字）；语境/横幅/底部校验保持全库口径
+		this.text('.pd-brand-stats', T.brandStatsHtml(scoped));
+		this.html('.pd-tabs', T.tabsHtml(scoped, this.ui));
 		this.text('.pd-domain-count', T.domainCountHtml(g));
 		this.html('.pd-domain-hint', T.domainHintHtml(g));
 		this.html('.pd-tree-slot', T.treeHtml(g, this.ui));
