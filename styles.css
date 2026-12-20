@@ -3,10 +3,11 @@
    配色只用 Obsidian 的主题变量，跟随当前主题与明暗模式。 */
 
 .pd {
-	--pd-st-plan: rgb(var(--color-blue-rgb));
-	--pd-st-active: var(--interactive-accent);
-	--pd-st-inuse: rgb(var(--color-cyan-rgb));
-	--pd-st-hold: rgb(var(--color-orange-rgb));
+	/* 状态五色（2026-12-20 Damien 定）：计划浅蓝 / 进行青 / 在用橙 / 搁置灰 / 完成绿 */
+	--pd-st-plan: color-mix(in srgb, rgb(var(--color-blue-rgb)) 62%, white);
+	--pd-st-active: rgb(var(--color-cyan-rgb));
+	--pd-st-inuse: rgb(var(--color-orange-rgb));
+	--pd-st-hold: var(--color-base-60);
 	--pd-st-done: rgb(var(--color-green-rgb));
 	--pd-radius: 10px;
 
