@@ -487,6 +487,29 @@ export function groupInnerSort(items: Work[], rootName: string, folded?: Readonl
 }
 
 /**
+ * 平铺排序模式下让折叠仍生效（0.7.5）：「按优先级」不再父带子树提前，但被收起父的后代整段隐藏——
+ * 只看列表内的祖先链（与 treeSort 的口径一致）；收起的父本身保留（行上还有折叠按钮）。
+ */
+export function hideFolded(items: Work[], folded?: ReadonlySet<string>): Work[] {
+	if (!folded || !folded.size) return items;
+	const byPath = new Map(items.map(w => [w.path.toLowerCase(), w]));
+	const skip = new Set<string>();
+	for (const w of items) {
+		let p = w.parentPath ? byPath.get(w.parentPath.toLowerCase()) : null;
+		let hit = false;
+		while (p) {
+			if (folded.has(p.path)) {
+				hit = true;
+				break;
+			}
+			p = p.parentPath ? byPath.get(p.parentPath.toLowerCase()) : null;
+		}
+		if (hit) skip.add(w.path.toLowerCase());
+	}
+	return items.filter(w => !skip.has(w.path.toLowerCase()));
+}
+
+/**
  * 会话沿层继承（0.6.9）：锚定层级中的任何一层，整棵子树都显示这通会话——
  * 锚 = 本工作（直接挂）、= 本工作的父工作（子工作继承父的锚）、= 本工作的某篇子文档（父工作吸收子文档的锚）。
  * parentPath / children 只认有 status 的工作（vaultReader 组装保证）。

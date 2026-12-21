@@ -17,6 +17,7 @@ import {
 	sessionReach,
 	treeSort,
 	groupInnerSort,
+	hideFolded,
 	byPriorityThenTitle,
 	pctShares,
 	pickActiveFeishu,
@@ -430,6 +431,17 @@ test('groupInnerSort：裸域在前、子域聚拢垫后、桶内树形（0.7.4�
 	// 折叠穿透到子域桶：收起「足球」后其子树整段隐藏
 	const folded = groupInnerSort(items, '家庭日常', new Set(['足球.md']));
 	assert.deepEqual(folded.map(w => w.path), ['裸域甲.md', '裸域乙.md', '华科父.md', '华科子.md', '足球.md']);
+});
+
+test('hideFolded：平铺模式下被收起父的后代整段隐藏、父本身保留（0.7.5 按优先级折叠）', () => {
+	const mk = (path: string, parentPath: string | null): Work => ({ ...work({ path, title: path }), parentPath });
+	const items = [mk('高1.md', null), mk('低父.md', null), mk('低子.md', '低父.md'), mk('低孙.md', '低子.md'), mk('高2.md', null)];
+	// 不收起：原序返回
+	assert.deepEqual(hideFolded(items).map(w => w.path), ['高1.md', '低父.md', '低子.md', '低孙.md', '高2.md']);
+	// 收起「低父」：子与孙隐藏、父保留
+	assert.deepEqual(hideFolded(items, new Set(['低父.md'])).map(w => w.path), ['高1.md', '低父.md', '高2.md']);
+	// 收起中间层「低子」：仅孙隐藏
+	assert.deepEqual(hideFolded(items, new Set(['低子.md'])).map(w => w.path), ['高1.md', '低父.md', '低子.md', '高2.md']);
 });
 
 test('buildTree：子域分支按名称序——拉丁在前字母序、中文随后拼音序（0.7.4 域内排序按首字母）', () => {

@@ -7,6 +7,7 @@ import {
 	sessionReach,
 	treeSort,
 	groupInnerSort,
+	hideFolded,
 	byPriorityThenTitle,
 	Computed,
 	PRIORITIES,
@@ -209,10 +210,10 @@ function rowHtml(w: Work, c: Computed, tfolded?: ReadonlySet<string>): string {
 	);
 }
 
-/** 工作列表的排序方式（0.7.4：「按域」换「按优先级」，按名称/按优先级均树形化）。 */
+/** 工作列表的排序方式（0.7.5：「默认排序」更名「按域」；按优先级 = 所有高→中→低纯平铺）。 */
 export type SortMode = 'default' | 'name' | 'priority';
 const SORT_OPTIONS: [SortMode, string][] = [
-	['default', '默认排序'],
+	['default', '按域'],
 	['name', '按名称'],
 	['priority', '按优先级'],
 ];
@@ -267,8 +268,12 @@ function listFor(sc: Computed, ui: UiState, sortMode: SortMode, tfolded?: Readon
 	const source = ui.view === 'status' ? sc.works.filter(w => w.status === ui.status) : sc.works;
 	const list = source.filter(match);
 	if (sortMode === 'name') return treeSort([...list].sort((a, b) => a.title.localeCompare(b.title, 'zh')), tfolded);
-	if (sortMode === 'priority') return treeSort([...list], tfolded, byPriorityThenTitle);
-	// 默认：树形深度优先（父带子树成组提前，0.7.2）
+	// 按优先级：所有高→中→低纯平铺（同优先级标题序），折叠仍隐藏被收起父的后代（0.7.5 Damien 定）
+	if (sortMode === 'priority') return hideFolded([...list].sort(byPriorityThenTitle), tfolded);
+	// 按域：分组树（组顺序 = 域根清单，组内裸域在前/子域垫后/桶内树形）；选域时同组内规则（0.7.5）
+	if (ui.domain !== ALL) return groupInnerSort([...list].sort((a, b) => byList(a, b, sc.opts.today)), ui.domain, tfolded);
+	return treeSort([...list].sort((a, b) => byList(a, b, sc.opts.today)), tfolded);
+	if (ui.domain !== ALL) return groupInnerSort([...list].sort((a, b) => byList(a, b, sc.opts.today)), ui.domain, tfolded);
 	return treeSort([...list].sort((a, b) => byList(a, b, sc.opts.today)), tfolded);
 }
 
