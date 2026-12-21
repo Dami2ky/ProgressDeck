@@ -178,6 +178,31 @@ export default class ProgressDeckPlugin extends Plugin {
 		}
 	}
 
+	/** 新建子工作：在父工作同目录创建文档并立为工作（status/domain 继承父 + parent 双链），0.7.0。 */
+	async createChildWork(parentPath: string, title: string): Promise<void> {
+		const parent = this.snapshot?.works.find(w => w.path === parentPath) ?? null;
+		if (!parent) {
+			new Notice('ProgressDeck：找不到父工作，可能已被改名或删除');
+			return;
+		}
+		const dir = parentPath.includes('/') ? parentPath.slice(0, parentPath.lastIndexOf('/')) : '';
+		const path = (dir ? dir + '/' : '') + title + '.md';
+		if (this.app.vault.getAbstractFileByPath(path)) {
+			new Notice('ProgressDeck：同名文档已存在（' + path + '）');
+			return;
+		}
+		const front = ['---', 'status: 进行'];
+		if (parent.domain) front.push('domain: ' + parent.domain);
+		front.push('parent: "[[' + parent.title + ']]"', '---', '', '# ' + title, '');
+		try {
+			await this.app.vault.create(path, front.join('\n'));
+			new Notice('ProgressDeck：已创建子工作「' + title + '」');
+		} catch (e) {
+			console.error('[ProgressDeck] 创建子工作失败', e);
+			new Notice('ProgressDeck：创建失败（' + (e as Error).message + '）');
+		}
+	}
+
 	/** 拖拽归域后的提示，几秒内可撤销（Obsidian 的 Ctrl+Z 不覆盖插件写文件）。 */
 	private domainUndoNotice(path: string, oldDomain: string | null, newDomain: string | null): void {
 		const label = (d: string | null) => d ?? '未归域';

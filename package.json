@@ -1,6 +1,6 @@
 {
 	"name": "progressdeck",
-	"version": "0.6.9",
+	"version": "0.7.0",
 	"description": "Obsidian 插件：学习、研究工作的进展驾驶舱",
 	"main": "main.js",
 	"private": true,

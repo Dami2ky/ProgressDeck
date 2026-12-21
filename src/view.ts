@@ -22,6 +22,8 @@ export interface ViewHost {
 	renameDomain(oldPath: string, newLeaf: string): Promise<void>;
 	/** 新建子域：登记 parentPath/name 路径，并把勾选的工作批量移进去；带撤销提示 */
 	createSubDomain(parentPath: string, name: string, workPaths: readonly string[]): Promise<void>;
+	/** 新建子工作：在父工作同目录创建文档并立为工作（status/domain 继承父 + parent 双链） */
+	createChildWork(parentPath: string, title: string): Promise<void>;
 	/** 手动刷新：立即重读库内文档与外部会话源（绕过飞书缓存） */
 	refreshNow(): Promise<void>;
 }
@@ -203,6 +205,12 @@ export class ProgressDeckView extends ItemView {
 			case 'note':
 				ev.stopPropagation();
 				if (path) this.openNote(path);
+				break;
+			case 'newkid':
+				if (!path) break;
+				new NewChildWorkModal(this.app, this.host.snapshot?.works.find(x => x.path === path)?.title ?? '', name =>
+					void this.host.createChildWork(path, name),
+				).open();
 				break;
 			case 'back':
 				this.back();
@@ -419,6 +427,31 @@ export class ProgressDeckView extends ItemView {
 }
 
 /** 新建子域弹窗：输入子域名；candidates 为可勾选移入的工作（null = 只输名字，由调用方写回某一篇）。 */
+class NewChildWorkModal extends Modal {
+	private inputEl!: HTMLInputElement;
+	constructor(app: App, private parentTitle: string, private onSubmit: (title: string) => void) {
+		super(app);
+	}
+	onOpen(): void {
+		this.contentEl.addClass('pd-rename-modal');
+		this.contentEl.createEl('h3', { text: `在「${this.parentTitle}」下新建子工作` });
+		this.inputEl = this.contentEl.createEl('input', { type: 'text', placeholder: '子工作名（即新文档的标题）' });
+		this.contentEl.createEl('p', {
+			cls: 'pd-rename-hint',
+			text: '将在父工作同目录创建文档，自动立为工作：status 进行、domain 继承父、parent 指向父。',
+		});
+		const buttons = this.contentEl.createDiv({ cls: 'pd-modal-buttons' });
+		buttons.createEl('button', { text: '创建', cls: 'mod-cta' }).addEventListener('click', () => this.submit());
+		buttons.createEl('button', { text: '取消' }).addEventListener('click', () => this.close());
+	}
+	private submit(): void {
+		const name = this.inputEl.value.trim();
+		if (!name) return;
+		this.close();
+		this.onSubmit(name);
+	}
+}
+
 class NewSubDomainModal extends Modal {
 	private inputEl!: HTMLInputElement;
 	private checked: string[] = [];

@@ -536,7 +536,11 @@ function workHtml(w: Work, c: Computed): string {
 					return `<div class="pd-kid-row" role="button" tabindex="0" data-action="open" data-path="${escapeHtml(ch.path)}">${dot}<span class="pd-kid-title">${escapeHtml(ch.title)}</span><span class="pd-kid-meta">${meta}</span></div>`;
 				})
 				.join('');
-			return card(`子工作${count(w.children.length)}`, 'parent 指向本篇的文档；锚在本层级任一篇，会话整树显示；添加 = 在对方详情页「所属」下拉选本篇', `<div class="pd-kids">${rows}</div>`);
+			return card(
+				`子工作${count(w.children.length)}`,
+				'parent 指向本篇的文档；锚在本层级任一篇，会话整树显示；已有文档可在其详情页「所属」下拉选本篇',
+				`<button class="pd-btn pd-kid-add" data-action="newkid" data-path="${p}" title="在父工作同目录新建文档并立为工作">＋ 新建子工作</button><div class="pd-kids">${rows}</div>`,
+			);
 		})() +
 		sessionCard +
 		`<details class="pd-card pd-fields"><summary>插件识别到的文档字段</summary><pre class="pd-fm">${escapeHtml(fieldsText(w))}</pre></details>`

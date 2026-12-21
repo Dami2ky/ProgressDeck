@@ -1094,6 +1094,14 @@ button.pd-group-title {
 	color: var(--text-muted);
 	margin: 4px 0 2px;
 }
+.pd-modal-buttons {
+	display: flex;
+	gap: 8px;
+	margin-top: 12px;
+}
+.pd-kid-add {
+	margin-bottom: 8px;
+}
 .pd-kids {
 	display: flex;
 	flex-direction: column;
