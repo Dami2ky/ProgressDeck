@@ -50,7 +50,7 @@ export class ProgressDeckView extends ItemView {
 	// 树形列表里被收起的父工作（路径），会话内记忆
 	private tfolded = new Set<string>();
 	// 工作列表排序方式，会话内记忆
-	private sortMode: 'default' | 'name' | 'domain' = 'default';
+	private sortMode: 'default' | 'name' | 'priority' = 'default';
 
 	constructor(leaf: WorkspaceLeaf, private host: ViewHost) {
 		super(leaf);
@@ -186,7 +186,16 @@ export class ProgressDeckView extends ItemView {
 	}
 
 	private openNote(path: string): void {
-		// 用新页签打开，避免把控制台自己替换掉；同一篇笔记已在别的页签里时会复用那个页签
+		// 同一篇笔记已在某页签打开 → 直接跳到那个页签，不再新开（0.7.4 Damien 定）；否则新开页签，避免把控制台自己替换掉
+		const lower = path.toLowerCase();
+		const existing = this.app.workspace.getLeavesOfType('markdown').find(l => {
+			const f = (l.view as { getFile?: () => { path: string } | null }).getFile?.();
+			return f?.path.toLowerCase() === lower;
+		});
+		if (existing) {
+			this.app.workspace.revealLeaf(existing);
+			return;
+		}
 		this.app.workspace.openLinkText(path, '', 'tab');
 	}
 
@@ -312,7 +321,7 @@ export class ProgressDeckView extends ItemView {
 	private onChange = (ev: Event): void => {
 		const el = ev.target as HTMLElement & { value: string };
 		if (el.hasClass('pd-sort')) {
-			this.sortMode = el.value as 'default' | 'name' | 'domain';
+			this.sortMode = el.value as 'default' | 'name' | 'priority';
 			this.render(true);
 			return;
 		}

@@ -16,6 +16,8 @@ import {
 	normSessionId,
 	sessionReach,
 	treeSort,
+	groupInnerSort,
+	byPriorityThenTitle,
 	pctShares,
 	pickActiveFeishu,
 	runChecks,
@@ -395,4 +397,48 @@ test('treeSort：带子树的父提前、同层标题序、父前子紧随、折
 	assert.deepEqual(treeSort(items, new Set(['B.md'])).map(w => w.path), ['B.md', 'A.md', 'C.md']);
 	const self = mk('自指.md', '自指.md');
 	assert.deepEqual(treeSort([self]).map(w => w.path), ['自指.md']);
+});
+
+test('treeSort：cmp 比较键按优先级排同层（0.7.4 按优先级排序）', () => {
+	const mk = (path: string, parentPath: string | null, priority: '高' | '中' | '低'): Work => ({
+		...work({ path, title: path, priority }),
+		parentPath,
+	});
+	const items = [mk('低.md', null, '低'), mk('高2.md', null, '高'), mk('中.md', null, '中'), mk('高1.md', null, '高')];
+	assert.deepEqual(treeSort(items, undefined, byPriorityThenTitle).map(w => w.path), ['高1.md', '高2.md', '中.md', '低.md']);
+	// 父带子树仍提前：高优先级无子，低优先级带子——带子树的排前面
+	const tree = [mk('高.md', null, '高'), mk('低父.md', null, '低'), mk('低子.md', '低父.md', '低')];
+	assert.deepEqual(treeSort(tree, undefined, byPriorityThenTitle).map(w => w.path), ['低父.md', '低子.md', '高.md']);
+});
+
+test('groupInnerSort：裸域在前、子域聚拢垫后、桶内树形（0.7.4）', () => {
+	const mk = (path: string, domain: string | null, parentPath: string | null = null): Work => ({
+		...work({ path, title: path, domain }),
+		parentPath,
+	});
+	const items = [
+		mk('足球.md', '家庭日常/足球'),
+		mk('贺岁杯.md', '家庭日常/足球', '足球.md'),
+		mk('华科父.md', '家庭日常/华科'),
+		mk('华科子.md', '家庭日常/华科', '华科父.md'),
+		mk('裸域甲.md', '家庭日常'),
+		mk('裸域乙.md', '家庭日常'),
+	];
+	const out = groupInnerSort(items, '家庭日常');
+	// 裸域在前；子域按名称序聚拢垫后（华科 H < 足球 Z）；桶内父带子树
+	assert.deepEqual(out.map(w => w.path), ['裸域甲.md', '裸域乙.md', '华科父.md', '华科子.md', '足球.md', '贺岁杯.md']);
+	// 折叠穿透到子域桶：收起「足球」后其子树整段隐藏
+	const folded = groupInnerSort(items, '家庭日常', new Set(['足球.md']));
+	assert.deepEqual(folded.map(w => w.path), ['裸域甲.md', '裸域乙.md', '华科父.md', '华科子.md', '足球.md']);
+});
+
+test('buildTree：子域分支按名称序——拉丁在前字母序、中文随后拼音序（0.7.4 域内排序按首字母）', () => {
+	const works2 = [work({ path: 'a.md', domain: 'PKM/理论' }), work({ path: 'b.md', domain: 'PKM/MBP' }), work({ path: 'c.md', domain: 'PKM/ECS' })];
+	const tree = buildTree([], ['PKM'], works2);
+	const root = tree.find(n => n.name === 'PKM')!;
+	assert.deepEqual(root.children.map(n => n.name), ['ECS', 'MBP', '理论']);
+	// 中文之间按拼音序；更深一层也排序
+	const deep = [work({ path: 'x.md', domain: 'T/足球' }), work({ path: 'y.md', domain: 'T/华科' }), work({ path: 'z.md', domain: 'T/B/A' })];
+	const t2 = buildTree([], ['T'], deep).find(n => n.name === 'T')!;
+	assert.deepEqual(t2.children.map(n => n.name), ['B', '华科', '足球']);
 });

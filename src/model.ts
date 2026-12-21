@@ -269,6 +269,12 @@ export function buildTree(allPaths: readonly string[], rootTags: readonly string
 			if (n) n.count++;
 		}
 	}
+	// 下级分支按名称序（0.7.4 Damien 定：域内排序按首字母，byNameZh）；域根顺序仍按设置里的清单，不动
+	const sortKids = (node: TreeNode): void => {
+		node.children.sort((a, b) => byNameZh(a.name, b.name));
+		node.children.forEach(sortKids);
+	};
+	roots.forEach(sortKids);
 	return roots;
 }
 
@@ -402,11 +408,12 @@ export function anchorMatchesWork(anchor: string | null | undefined, workPath: s
 
 /**
  * 树形深度优先排序（0.7.1/0.7.2）：父工作在前、子工作紧随其后（递归整棵子树）；
- * 同层里**带子树的工作提前**（父们按标题序），无子的按标题序排后面（0.7.2 Damien 定）。
+ * 同层里**带子树的工作提前**（父们按 cmp 排序，默认标题序），无子的按 cmp 排后面（0.7.2 Damien 定）。
  * parentPath 指向不在本组内的工作（跨域父子或父被状态筛掉）时，该工作视为根。
  * folded：被收起的父工作路径集合——其整棵子树从序列中跳过（父行保留，供折叠按钮显示）。
+ * cmp：同层比较键（0.7.4）——「按优先级」排序传入 byPriorityThenTitle。
  */
-export function treeSort(items: Work[], folded?: ReadonlySet<string>): Work[] {
+export function treeSort(items: Work[], folded?: ReadonlySet<string>, cmp?: (a: Work, b: Work) => number): Work[] {
 	const byPath = new Map(items.map(w => [w.path.toLowerCase(), w]));
 	const kidsOf = new Map<Work, Work[]>();
 	const roots: Work[] = [];
@@ -418,7 +425,7 @@ export function treeSort(items: Work[], folded?: ReadonlySet<string>): Work[] {
 			else kidsOf.set(p, [w]);
 		} else roots.push(w);
 	}
-	const byTitle = (a: Work, b: Work) => a.title.localeCompare(b.title, 'zh');
+	const byTitle = cmp ?? ((a: Work, b: Work) => a.title.localeCompare(b.title, 'zh'));
 	const layerSort = (arr: Work[]) => arr.sort((a, b) => Number(!!kidsOf.get(b)) - Number(!!kidsOf.get(a)) || byTitle(a, b));
 	layerSort(roots);
 	for (const arr of kidsOf.values()) layerSort(arr);
@@ -443,6 +450,40 @@ export function treeSort(items: Work[], folded?: ReadonlySet<string>): Work[] {
 	const inOut = new Set(out);
 	items.filter(w => !inOut.has(w) && !skip.has(w)).sort(byTitle).forEach(w => out.push(w));
 	return out;
+}
+
+/**
+ * 名称序（0.7.4 域内排序按首字母）：拉丁字母开头的在前（字母序），中文按拼音序随后——
+ * ICU 的 zh collation 会把汉字块整体排在拉丁前（「理论」<「ECS」），与首字母直觉相反，两级比较纠正。
+ */
+export function byNameZh(a: string, b: string): number {
+	const lat = (s: string) => (/^[A-Za-z]/.test(s) ? 0 : 1);
+	return lat(a) - lat(b) || a.localeCompare(b, 'zh');
+}
+
+/** 按优先级（高→中→低）、同级标题序——「按优先级」排序的比较键（0.7.4 Damien 定）。 */
+export function byPriorityThenTitle(a: Work, b: Work): number {
+	const rank = (p: string) => (p === '高' ? 0 : p === '中' ? 1 : 2);
+	return rank(a.priority) - rank(b.priority) || a.title.localeCompare(b.title, 'zh');
+}
+
+/**
+ * 域分组组内的排序（0.7.4 Damien 定「裸域在前、子域组垫后」）：
+ * domain 精确等于组域名的工作排前面；属子域的工作按子域路径拼音序聚拢、垫在后面。
+ * 各桶内部仍 treeSort（父带子树，folded 照常生效）。
+ */
+export function groupInnerSort(items: Work[], rootName: string, folded?: ReadonlySet<string>): Work[] {
+	const key = rootName.toLowerCase();
+	const bare = items.filter(w => (w.domain ?? '').toLowerCase() === key);
+	const sub = items.filter((w): w is Work & { domain: string } => !!w.domain && w.domain.toLowerCase() !== key);
+	const buckets = new Map<string, Work[]>();
+	for (const w of sub) {
+		const arr = buckets.get(w.domain.toLowerCase());
+		if (arr) arr.push(w);
+		else buckets.set(w.domain.toLowerCase(), [w]);
+	}
+	const order = [...buckets.values()].map(arr => arr[0].domain!).sort((a, b) => byNameZh(a, b));
+	return [...treeSort(bare, folded), ...order.flatMap(d => treeSort(buckets.get(d.toLowerCase())!, folded))];
 }
 
 /**

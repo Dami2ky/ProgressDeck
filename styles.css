@@ -3,9 +3,9 @@
    配色只用 Obsidian 的主题变量，跟随当前主题与明暗模式。 */
 
 .pd {
-	/* 状态五色（2026-12-20 Damien 定）：计划浅蓝 / 进行青 / 在用橙 / 搁置灰 / 完成绿 */
-	--pd-st-plan: color-mix(in srgb, rgb(var(--color-blue-rgb)) 62%, white);
-	--pd-st-active: rgb(var(--color-cyan-rgb));
+	/* 状态五色（0.7.4 Damien 定：计划与进行对换）：计划青 / 进行浅蓝 / 在用橙 / 搁置灰 / 完成绿 */
+	--pd-st-plan: rgb(var(--color-cyan-rgb));
+	--pd-st-active: color-mix(in srgb, rgb(var(--color-blue-rgb)) 62%, white);
 	--pd-st-inuse: rgb(var(--color-orange-rgb));
 	--pd-st-hold: var(--color-base-60);
 	--pd-st-done: rgb(var(--color-green-rgb));
@@ -493,22 +493,11 @@
 	border-radius: 3px;
 	padding: 0 4px;
 }
-.pd-row-domain {
-	flex: none;
-	max-width: 45%;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: 11px;
-	color: var(--text-faint);
-	background: var(--background-modifier-hover);
-	padding: 0 6px;
-	border-radius: 4px;
-	line-height: 16px;
-}
 .pd-row-side {
+	/* 优先级、最新动静、↗ 等右端对齐（0.7.4 Damien 定），给「下一步」让出空间 */
 	display: flex;
 	align-items: center;
+	justify-content: flex-end;
 	gap: 6px;
 	flex: none;
 	font-size: 12px;

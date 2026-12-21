@@ -6,6 +6,8 @@ import {
 	anchorMatchesWork,
 	sessionReach,
 	treeSort,
+	groupInnerSort,
+	byPriorityThenTitle,
 	Computed,
 	PRIORITIES,
 	STATUS,
@@ -198,10 +200,8 @@ function rowHtml(w: Work, c: Computed, tfolded?: ReadonlySet<string>): string {
 				? `<span class="pd-row-parent" title="所属的父工作">↑ ${escapeHtml(w.parentPath.split('/').pop()!.replace(/\.md$/i, '' ))}</span>`
 				: ''
 			}${
-			w.domain || w.next
-				? `<span class="pd-row-sub">${w.domain ? `<span class="pd-row-domain">${escapeHtml(w.domain)}</span>` : ''}${
-						w.next ? `<span class="pd-row-next">下一步：${escapeHtml(w.next)}</span>` : ''
-				  }</span>`
+			w.next
+				? `<span class="pd-row-sub"><span class="pd-row-next">下一步：${escapeHtml(w.next)}</span></span>`
 				: ''
 		}</span>` +
 		`<span class="pd-row-side">${flags.join('')}${progress}<span class="pd-pri pd-p-${priorityKey(w.priority)}">${w.priority}</span><span class="pd-ago">${ago(sd)}</span>` +
@@ -209,12 +209,12 @@ function rowHtml(w: Work, c: Computed, tfolded?: ReadonlySet<string>): string {
 	);
 }
 
-/** 工作列表的排序方式。 */
-export type SortMode = 'default' | 'name' | 'domain';
+/** 工作列表的排序方式（0.7.4：「按域」换「按优先级」，按名称/按优先级均树形化）。 */
+export type SortMode = 'default' | 'name' | 'priority';
 const SORT_OPTIONS: [SortMode, string][] = [
 	['default', '默认排序'],
 	['name', '按名称'],
-	['domain', '按域'],
+	['priority', '按优先级'],
 ];
 
 const groupHtml = (name: string, items: Work[], c: Computed, folded: boolean, tfolded?: ReadonlySet<string>) =>
@@ -235,7 +235,7 @@ function listHtml(list: Work[], grouped: boolean, ui: UiState, c: Computed, fold
 	if (!grouped) return `<div class="pd-rows">${list.map(w => rowHtml(w, c, tfolded)).join('')}</div>`;
 	const groups: [string, Work[]][] = [];
 	for (const root of c.tree) {
-		const items = treeSort(list.filter(w => rootOf(w.domain)?.toLowerCase() === root.name.toLowerCase()), tfolded);
+		const items = groupInnerSort(list.filter(w => rootOf(w.domain)?.toLowerCase() === root.name.toLowerCase()), root.name, tfolded);
 		if (items.length) groups.push([root.name, items]);
 	}
 	const unfiled = treeSort(list.filter(w => !w.domain), tfolded);
@@ -266,14 +266,8 @@ function listFor(sc: Computed, ui: UiState, sortMode: SortMode, tfolded?: Readon
 	const match = (w: Work) => !ui.q || w.title.toLowerCase().includes(ui.q.toLowerCase());
 	const source = ui.view === 'status' ? sc.works.filter(w => w.status === ui.status) : sc.works;
 	const list = source.filter(match);
-	if (sortMode === 'name') return [...list].sort((a, b) => a.title.localeCompare(b.title, 'zh'));
-	if (sortMode === 'domain') {
-		// 域路径字母序（未归域垫底），同域按标题
-		const rank = (w: Work) => (w.domain ? 0 : 1);
-		return [...list].sort(
-			(a, b) => rank(a) - rank(b) || (a.domain ?? '').localeCompare(b.domain ?? '', 'zh') || a.title.localeCompare(b.title, 'zh'),
-		);
-	}
+	if (sortMode === 'name') return treeSort([...list].sort((a, b) => a.title.localeCompare(b.title, 'zh')), tfolded);
+	if (sortMode === 'priority') return treeSort([...list], tfolded, byPriorityThenTitle);
 	// 默认：树形深度优先（父带子树成组提前，0.7.2）
 	return treeSort([...list].sort((a, b) => byList(a, b, sc.opts.today)), tfolded);
 }
@@ -506,6 +500,7 @@ function workHtml(w: Work, c: Computed): string {
 		`<select class="pd-edit pd-edit-pri pd-p-${priorityKey(w.priority)}" data-path="${p}" title="优先级（改动直接写回文档）">${PRIORITIES.map(
 			pr => `<option value="${pr.name}"${pr.name === w.priority ? ' selected' : ''}>${pr.name}</option>`,
 		).join('')}</select>` +
+		domainSel +
 		parentSel +
 		`${noteButton(w)}</div>` +
 		(w.parentPath
