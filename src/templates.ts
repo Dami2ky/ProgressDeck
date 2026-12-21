@@ -4,6 +4,7 @@
  */
 import {
 	anchorMatchesWork,
+	sessionReach,
 	Computed,
 	PRIORITIES,
 	STATUS,
@@ -189,6 +190,10 @@ function rowHtml(w: Work, c: Computed): string {
 		`<div class="pd-row" role="button" tabindex="0" draggable="true" data-action="open" data-path="${escapeHtml(w.path)}" title="点标题看详情，拖到左栏域树可改归属">` +
 		`<span class="pd-dot pd-d-${statusKey(w.status)}"></span>` +
 		`<span class="pd-row-main"><span class="pd-row-title">${escapeHtml(w.title)}</span>${
+			w.parentPath
+				? `<span class="pd-row-parent" title="所属的父工作">↑ ${escapeHtml(w.parentPath.split('/').pop()!.replace(/\.md$/i, '' ))}</span>`
+				: ''
+			}${
 			w.domain || w.next
 				? `<span class="pd-row-sub">${w.domain ? `<span class="pd-row-domain">${escapeHtml(w.domain)}</span>` : ''}${
 						w.next ? `<span class="pd-row-next">下一步：${escapeHtml(w.next)}</span>` : ''
@@ -441,8 +446,9 @@ function workHtml(w: Work, c: Computed): string {
 		`<div class="pd-sig"><div class="pd-sig-l">下次回顾</div><div class="pd-sig-edit"><input type="date" class="pd-review-input" data-path="${p}" value="${w.review ? formatDate(w.review) : ''}">${
 			w.review ? `<button class="pd-link" data-action="clear-review" data-path="${p}" title="清除下次回顾">清除</button>` : ''
 		}</div></div>`;
-	const mySessions = (c.sessions ?? []).filter(s => s.anchors.some(a => anchorMatchesWork(a, w.path)));
-	const feishuRows = (c.feishuSessions ?? []).filter(s => anchorMatchesWork(s.anchorPath, w.path));
+	// 会话沿层继承：锚在本工作、父工作或子文档都显示（0.6.9）
+	const mySessions = (c.sessions ?? []).filter(s => s.anchors.some(a => sessionReach(a, w)));
+	const feishuRows = (c.feishuSessions ?? []).filter(s => sessionReach(s.anchorPath, w));
 	// 一行 = 一通会话：台账行 × goal-guard 按 session ID 配对（0.6.4；0.6.6 起只显示台账登记过的会话）
 	const sessionRows = mergeSessions(mySessions, feishuRows);
 	const sessionCard = sessionRows.length
@@ -470,6 +476,16 @@ function workHtml(w: Work, c: Computed): string {
 			.join('') +
 		(w.domain ? `<option value="__pdnew__">＋ 新建子域…</option>` : '') +
 		'</select>';
+	const parentSel =
+		`<select class="pd-edit pd-edit-parent" data-path="${p}" title="所属的父工作（写回 parent 字段，双链形式）"><option value=""${w.parentPath ? '' : ' selected'}>（无归属）</option>` +
+		c.works
+			.filter(x => x.path !== w.path)
+			.map(
+				x =>
+					`<option value="${escapeHtml(x.path)}"${w.parentPath && x.path.toLowerCase() === w.parentPath.toLowerCase() ? ' selected' : ''}>${escapeHtml(x.title)}</option>`,
+			)
+			.join('') +
+		'</select>';
 	return (
 		'<div class="pd-crumb"><button class="pd-link" data-action="back">← 返回</button></div>' +
 		`<div class="pd-card"><div class="pd-detail-head"><h2>${escapeHtml(w.title)}</h2>` +
@@ -484,8 +500,11 @@ function workHtml(w: Work, c: Computed): string {
 		`<select class="pd-edit pd-edit-pri pd-p-${priorityKey(w.priority)}" data-path="${p}" title="优先级（改动直接写回文档）">${PRIORITIES.map(
 			pr => `<option value="${pr.name}"${pr.name === w.priority ? ' selected' : ''}>${pr.name}</option>`,
 		).join('')}</select>` +
-		domainSel +
+		parentSel +
 		`${noteButton(w)}</div>` +
+		(w.parentPath
+			? `<div class="pd-parent-line">所属：<button class="pd-link" data-action="open" data-path="${p}">${escapeHtml(parentPathLabel(w))}</button></div>`
+			: '') +
 		`<div class="pd-editrow">` +
 		`<label class="pd-edit-f"><span class="pd-edit-l">下一步</span><input type="text" class="pd-next-input" data-path="${p}" value="${escapeHtml(w.next)}" placeholder="一句话…"></label>` +
 		`<div class="pd-edit-f"><span class="pd-edit-l">最新动静</span><span class="pd-moment">${ago(sd)}${isStale(w, today, c.opts.staleDays) ? ' · 静默预警' : ''}</span></div>` +
@@ -507,9 +526,26 @@ function workHtml(w: Work, c: Computed): string {
 							: '';
 				  })(),
 		) +
+		(() => {
+			if (!w.children.length) return '';
+			const rows = w.children
+				.map(ch => {
+					const cw = c.works.find(x => x.path === ch.path);
+					const dot = cw ? `<span class="pd-dot pd-d-${statusKey(cw.status)}"></span>` : '<span class="pd-dot pd-dot-doc"></span>';
+					const meta = cw ? `${escapeHtml(cw.status)} · ${ago(silentDays(cw, today))}` : '子文档（未立为工作）';
+					return `<div class="pd-kid-row" role="button" tabindex="0" data-action="open" data-path="${escapeHtml(ch.path)}">${dot}<span class="pd-kid-title">${escapeHtml(ch.title)}</span><span class="pd-kid-meta">${meta}</span></div>`;
+				})
+				.join('');
+			return card(`子工作${count(w.children.length)}`, 'parent 指向本篇的文档；锚在本层级任一篇，会话整树显示；添加 = 在对方详情页「所属」下拉选本篇', `<div class="pd-kids">${rows}</div>`);
+		})() +
 		sessionCard +
 		`<details class="pd-card pd-fields"><summary>插件识别到的文档字段</summary><pre class="pd-fm">${escapeHtml(fieldsText(w))}</pre></details>`
 	);
+}
+
+/** 父工作文档名（parentPath 去目录与 .md）；无归属返回 null。 */
+function parentPathLabel(w: Work): string | null {
+	return w.parentPath ? w.parentPath.split('/').pop()!.replace(/\.md$/i, '') : null;
 }
 
 /* ---------- 主区 ---------- */

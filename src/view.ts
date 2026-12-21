@@ -16,7 +16,7 @@ export interface ViewHost {
 	/** 字段级修改：写回工作文档的属性；域变更带撤销提示 */
 	patchWork(
 		path: string,
-		patch: Partial<{ status: StatusName; priority: PriorityName; next: string; review: string | null; domain: string | null }>,
+		patch: Partial<{ status: StatusName; priority: PriorityName; next: string; review: string | null; domain: string | null; parent: string | null }>,
 	): Promise<void>;
 	/** 重命名域：批量改写该分支下所有文档的 domain 前缀；根节点同步设置；带撤销提示 */
 	renameDomain(oldPath: string, newLeaf: string): Promise<void>;
@@ -310,6 +310,11 @@ export class ProgressDeckView extends ItemView {
 			}
 			sel.dataset.prev = sel.value;
 			void this.host.patchWork(path, { domain: sel.value || null });
+		} else if (el.hasClass('pd-edit-parent')) {
+			const sel = el as unknown as HTMLSelectElement;
+			const v = sel.value;
+			const title = v ? this.host.snapshot?.works.find(x => x.path === v)?.title : null;
+			void this.host.patchWork(path, { parent: v && title ? `[[${title}]]` : null });
 		} else if (el.hasClass('pd-next-input')) {
 			void this.host.patchWork(path, { next: el.value.trim() });
 		} else if (el.hasClass('pd-review-input')) {

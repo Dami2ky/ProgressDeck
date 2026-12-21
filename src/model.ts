@@ -35,7 +35,7 @@ export const PRIORITIES: readonly PriorityDef[] = [
 const STATUS_SET = new Set<string>(STATUS.map(s => s.name));
 const PRIORITY_SET = new Set<string>(PRIORITIES.map(p => p.name));
 
-/** 只有这四档才算状态；取值不在这里的文档不会被当成工作。 */
+/** 只有这五档才算状态；取值不在这里的文档不会被当成工作。 */
 export function isStatus(value: unknown): value is StatusName {
 	return typeof value === 'string' && STATUS_SET.has(value.trim());
 }
@@ -80,6 +80,8 @@ export interface Work {
 	mtime: number;
 	checklist: CheckItem[];
 	children: ChildDoc[];
+	/** 本工作 parent 指向的父工作路径（仅当父是有 status 的工作时非空）；null = 无归属 */
+	parentPath: string | null;
 }
 
 export interface Settings {
@@ -396,6 +398,17 @@ export function anchorMatchesWork(anchor: string | null | undefined, workPath: s
 	const a = anchor.trim().toLowerCase();
 	const p = workPath.trim().toLowerCase();
 	return a === p || a + '.md' === p;
+}
+
+/**
+ * 会话沿层继承（0.6.9）：锚定层级中的任何一层，整棵子树都显示这通会话——
+ * 锚 = 本工作（直接挂）、= 本工作的父工作（子工作继承父的锚）、= 本工作的某篇子文档（父工作吸收子文档的锚）。
+ * parentPath / children 只认有 status 的工作（vaultReader 组装保证）。
+ */
+export function sessionReach(anchor: string | null | undefined, w: Work): boolean {
+	if (anchorMatchesWork(anchor, w.path)) return true;
+	if (w.parentPath && anchorMatchesWork(anchor, w.parentPath)) return true;
+	return w.children.some(c => anchorMatchesWork(anchor, c.path));
 }
 
 /** 会话卡里的一行：一通会话。goal / detail 为空字符串 = 不显示该行。 */

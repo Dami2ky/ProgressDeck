@@ -14,6 +14,7 @@ import {
 	anchorMatchesWork,
 	mergeSessions,
 	normSessionId,
+	sessionReach,
 	pctShares,
 	pickActiveFeishu,
 	runChecks,
@@ -41,6 +42,7 @@ function work(partial: Partial<Work> & { path: string }): Work {
 		mtime: at(1),
 		checklist: [],
 		children: [],
+		parentPath: null,
 		...partial,
 		title: partial.title ?? partial.path,
 	};
@@ -363,4 +365,24 @@ test('anchorMatchesWork：锚不带 .md 后缀也算匹配（0.6.8 宽容）；�
 	assert.equal(anchorMatchesWork('4.4.人文/4.设备系统/控制箱', '4.4.人文/4.设备系统/控制'), false);
 	assert.equal(anchorMatchesWork(null, 'x.md'), false);
 	assert.equal(anchorMatchesWork('', 'x.md'), false);
+});
+
+test('sessionReach：锚在本工作/父工作/子文档都算命中（0.6.9 层级继承）', () => {
+	const parent = work({ path: '汇总.md', title: '汇总' });
+	const self = work({ path: '活动流程.md', title: '活动流程', parentPath: '汇总.md' });
+	const pwork = work({ path: '汇总.md', title: '汇总', children: [{ path: '活动流程.md', title: '活动流程', mtime: 0 }] });
+	// 锚 = 自己（带/不带 .md）
+	assert.equal(sessionReach('活动流程.md', self), true);
+	assert.equal(sessionReach('活动流程', self), true);
+	// 锚 = 父工作（子工作继承）
+	assert.equal(sessionReach('汇总.md', self), true);
+	// 锚 = 子文档（父工作吸收）
+	assert.equal(sessionReach('活动流程.md', pwork), true);
+	// 无关锚不命中
+	assert.equal(sessionReach('别的.md', self), false);
+	assert.equal(sessionReach(null, self), false);
+	// 无归属、无子文档的工作只认自己
+	const lone = work({ path: '独立.md', title: '独立' });
+	assert.equal(sessionReach('汇总.md', lone), false);
+	assert.equal(sessionReach('独立', lone), true);
 });

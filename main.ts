@@ -145,7 +145,7 @@ export default class ProgressDeckPlugin extends Plugin {
 	 */
 	async patchWork(
 		path: string,
-		patch: Partial<{ status: StatusName; priority: PriorityName; next: string; review: string | null; domain: string | null }>,
+		patch: Partial<{ status: StatusName; priority: PriorityName; next: string; review: string | null; domain: string | null; parent: string | null }>,
 	): Promise<void> {
 		const file = this.app.vault.getAbstractFileByPath(path);
 		if (!(file instanceof TFile)) {
@@ -167,6 +167,10 @@ export default class ProgressDeckPlugin extends Plugin {
 			if (patch.domain !== undefined) {
 				if (patch.domain) fm.domain = patch.domain;
 				else delete fm.domain;
+			}
+			if (patch.parent !== undefined) {
+				if (patch.parent) fm.parent = patch.parent;
+				else delete fm.parent;
 			}
 		});
 		if (patch.domain !== undefined && before && (before.domain ?? null) !== (patch.domain ?? null)) {

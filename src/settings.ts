@@ -128,7 +128,7 @@ export class ProgressDeckSettingTab extends PluginSettingTab {
 
 		containerEl.createEl('p', {
 			cls: 'pd-set-foot',
-			text: '工作 = 属性里 status 为「选题 / 进行中 / 搁置 / 完成」之一的文档；domain = 域路径（斜杠分级，不填 = 未归域）；可选属性：priority（高 / 中 / 低）、next（下一步）、review（下次回顾）、parent（挂到哪篇主选题下）。',
+			text: '工作 = 属性里 status 为「计划 / 进行 / 在用 / 搁置 / 完成」之一的文档；domain = 域路径（斜杠分级，不填 = 未归域）；可选属性：priority（高 / 中 / 低）、next（下一步）、review（下次回顾）、parent（挂到哪篇主选题下）。',
 		});
 
 		this.redraw();

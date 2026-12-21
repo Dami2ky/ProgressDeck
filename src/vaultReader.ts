@@ -141,7 +141,7 @@ export function parseChecklist(content: string): CheckItem[] {
 }
 
 /**
- * 读出全部工作：status 取值在四档里的文档是主选题；
+ * 读出全部工作：status 取值在五档里的文档是主选题；
  * 任何文档只要 parent 指向一篇主选题，就是它的子文档。
  */
 export async function collectWorks(deps: ReaderDeps): Promise<Work[]> {
@@ -171,6 +171,7 @@ export async function collectWorks(deps: ReaderDeps): Promise<Work[]> {
 			mtime: f.mtime,
 			checklist: [],
 			children: [],
+			parentPath: null,
 		});
 	}
 
@@ -185,6 +186,9 @@ export async function collectWorks(deps: ReaderDeps): Promise<Work[]> {
 			if (parent && parent.path !== f.path && !parent.children.some(c => c.path === f.path)) {
 				const child: ChildDoc = { path: f.path, title: f.basename, mtime: f.mtime };
 				parent.children.push(child);
+				// 双身份：子文档自己也是工作（有 status）时，记录它归属的父工作路径（0.6.9）
+				const childWork = works.get(f.path);
+				if (childWork && !childWork.parentPath) childWork.parentPath = parent.path;
 			}
 		}
 	}
