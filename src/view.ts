@@ -261,6 +261,8 @@ export class ProgressDeckView extends ItemView {
 				// 详情页不随域筛选变化：在详情页上点域 = 退回工作列表看这个域，只换筛选的话主区毫无反应
 				const domain = path ?? 'ALL';
 				if (this.domOpen) this.domOpen = false; // 浮层里选完就收起
+				// 未归域页面默认按名称排序（0.7.9 Damien 定）：切进未归域时「按域」自动换成「按名称」，下拉所见即所得
+				if (domain === 'NONE' && this.sortMode === 'default') this.sortMode = 'name';
 				if (this.ui.view === 'work') this.go({ view: 'dashboard', status: null, work: null, domain, q: '' });
 				else {
 					this.ui.domain = domain;
