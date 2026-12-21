@@ -37,6 +37,8 @@ export class ProgressDeckView extends ItemView {
 	private ui: UiState = initialUi();
 	private history: UiState[] = [];
 	private global: Computed | null = null;
+	/** global 对应的插件快照 builtAt；render 时落后即自愈重建（0.7.9：修复错过 apply 广播的视图停在旧数据/空数据） */
+	private globalBuiltAt = 0;
 	private rootEl!: HTMLElement;
 	// 窄屏时右栏/左栏藏起，用这两个开关把对应栏变成浮层（不属于历史栈）
 	private ctxOpen = false;
@@ -113,20 +115,26 @@ export class ProgressDeckView extends ItemView {
 
 	/** 插件每读完一轮数据、或设置变了，就调这里。 */
 	apply(snapshot: Snapshot | null): void {
-		const s = this.host.settings;
-			this.global = snapshot
-				? compute(snapshot.works, {
-						today: new Date(),
-						rootTags: s.rootTags,
-						domainPaths: snapshot.domainPaths,
-						sessions: snapshot.sessions,
-						feishuSessions: snapshot.feishuSessions,
-						remindAt: s.remindAt,
-						hardCap: s.hardCap,
-						staleDays: s.staleDays,
-					})
-				: null;
+		this.rebuildGlobal(snapshot);
 		this.render();
+	}
+
+	/** 用插件快照重建视图的 compute 缓存（apply 广播与 render 自愈共用，0.7.9）。 */
+	private rebuildGlobal(snapshot: Snapshot | null): void {
+		const s = this.host.settings;
+		this.global = snapshot
+			? compute(snapshot.works, {
+					today: new Date(),
+					rootTags: s.rootTags,
+					domainPaths: snapshot.domainPaths,
+					sessions: snapshot.sessions,
+					feishuSessions: snapshot.feishuSessions,
+					remindAt: s.remindAt,
+					hardCap: s.hardCap,
+					staleDays: s.staleDays,
+				})
+			: null;
+		this.globalBuiltAt = snapshot?.builtAt ?? 0;
 	}
 
 	/**
@@ -137,6 +145,9 @@ export class ProgressDeckView extends ItemView {
 		const root = this.rootEl;
 		const content = root.querySelector('.pd-content') as HTMLElement;
 		const top = content.scrollTop;
+		// 自愈（0.7.9）：新建视图错过 apply 广播、或快照已更新而缓存落后时，直接从 host 快照重建
+		const snap = this.host.snapshot;
+		if (snap && this.globalBuiltAt !== snap.builtAt) this.rebuildGlobal(snap);
 		const g = this.global;
 		if (!g) {
 			content.innerHTML = '<div class="pd-empty"><b>正在读取…</b>库比较大时会慢一两秒。</div>';

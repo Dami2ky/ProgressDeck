@@ -270,10 +270,9 @@ function listFor(sc: Computed, ui: UiState, sortMode: SortMode, tfolded?: Readon
 	if (sortMode === 'name') return treeSort([...list].sort((a, b) => a.title.localeCompare(b.title, 'zh')), tfolded);
 	// 按优先级：所有高→中→低纯平铺（同优先级标题序），折叠仍隐藏被收起父的后代（0.7.5 Damien 定）
 	if (sortMode === 'priority') return hideFolded([...list].sort(byPriorityThenTitle), tfolded);
-	// 按域：分组树（组顺序 = 域根清单，组内裸域在前/子域垫后/桶内树形）；选域时同组内规则（0.7.5）
-	if (ui.domain !== ALL) return groupInnerSort([...list].sort((a, b) => byList(a, b, sc.opts.today)), ui.domain, tfolded);
-	return treeSort([...list].sort((a, b) => byList(a, b, sc.opts.today)), tfolded);
-	if (ui.domain !== ALL) return groupInnerSort([...list].sort((a, b) => byList(a, b, sc.opts.today)), ui.domain, tfolded);
+	// 按域：分组树（组顺序 = 域根清单，组内裸域在前/子域垫后/桶内树形）；选域时同组内规则（0.7.5）；
+	// 未归域视图（NONE）退回树形标题序——无域集合没有裸域/子域两段可分（0.7.9 Damien 定）
+	if (ui.domain !== ALL && ui.domain !== NONE) return groupInnerSort([...list].sort((a, b) => byList(a, b, sc.opts.today)), ui.domain, tfolded);
 	return treeSort([...list].sort((a, b) => byList(a, b, sc.opts.today)), tfolded);
 }
 
