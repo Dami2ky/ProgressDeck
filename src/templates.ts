@@ -71,7 +71,7 @@ const empty = (title: string, text = '', action = '') =>
 	`<div class="pd-empty"><b>${title}</b>${text}${action ? `<div class="pd-empty-action">${action}</div>` : ''}</div>`;
 
 const noteButton = (w: Work) =>
-	`<button class="pd-btn" data-action="note" data-path="${escapeHtml(w.path)}" title="在笔记页签里打开">打开笔记</button>`;
+	`<button class="pd-row-note" data-action="note" data-path="${escapeHtml(w.path)}" title="打开笔记（已在页签则跳转；未打开则分屏）">↗</button>`;
 
 /* ---------- 顶部 ---------- */
 
@@ -442,12 +442,10 @@ export function fieldsText(w: Work): string {
 function workHtml(w: Work, c: Computed): string {
 	const today = c.opts.today;
 	const ratio = checklistRatio(w);
-	const sd = silentDays(w, today);
-	const d = dueIn(w, today);
 	const pct = ratio ? Math.round((ratio.done / ratio.total) * 100) : null;
+	const sd = silentDays(w, today);
 	const p = escapeHtml(w.path);
 	const signals =
-		sig('勾选率', ratio ? `${ratio.done}/${ratio.total}` : '无清单', '', pct) +
 		`<div class="pd-sig"><div class="pd-sig-l">下次回顾</div><div class="pd-sig-edit"><input type="date" class="pd-review-input" data-path="${p}" value="${w.review ? formatDate(w.review) : ''}">${
 			w.review ? `<button class="pd-link" data-action="clear-review" data-path="${p}" title="清除下次回顾">清除</button>` : ''
 		}</div></div>`;
@@ -505,15 +503,16 @@ function workHtml(w: Work, c: Computed): string {
 		`<select class="pd-edit pd-edit-pri pd-p-${priorityKey(w.priority)}" data-path="${p}" title="优先级（改动直接写回文档）">${PRIORITIES.map(
 			pr => `<option value="${pr.name}"${pr.name === w.priority ? ' selected' : ''}>${pr.name}</option>`,
 		).join('')}</select>` +
-		domainSel +
-		parentSel +
+		`<span class="pd-edit-l">最新动静</span><span class="pd-moment">${ago(sd)}${isStale(w, today, c.opts.staleDays) ? ' · 静默预警' : ''}</span>` +
 		`${noteButton(w)}</div>` +
-		(w.parentPath
-			? `<div class="pd-parent-line">所属：<button class="pd-link" data-action="open" data-path="${p}">${escapeHtml(parentPathLabel(w))}</button></div>`
-			: '') +
+		`<label class="pd-edit-f"><span class="pd-edit-l">域</span>${domainSel}</label>` +
+		`<div class="pd-edit-f"><span class="pd-edit-l">所属</span>${parentSel}${
+			w.parentPath
+				? `<button class="pd-link" data-action="open" data-path="${escapeHtml(w.parentPath)}" title="查看父工作详情">↗ ${escapeHtml(parentPathLabel(w))}</button>`
+				: ''
+		}</div>` +
 		`<div class="pd-editrow">` +
 		`<label class="pd-edit-f"><span class="pd-edit-l">下一步</span><input type="text" class="pd-next-input" data-path="${p}" value="${escapeHtml(w.next)}" placeholder="一句话…"></label>` +
-		`<div class="pd-edit-f"><span class="pd-edit-l">最新动静</span><span class="pd-moment">${ago(sd)}${isStale(w, today, c.opts.staleDays) ? ' · 静默预警' : ''}</span></div>` +
 		`</div>` +
 		`<div class="pd-signals">${signals}</div>` +
 		'<div class="pd-readonly">改动直接写回文档属性。</div></div>' +
