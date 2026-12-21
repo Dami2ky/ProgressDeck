@@ -2,7 +2,7 @@
  * ProgressDeck 的主视图：一个可以停靠在主区或侧栏的页签。
  * 只负责界面状态和点击；所有数字由 model 算，所有 HTML 由 templates 生成。
  */
-import { App, ItemView, Menu, Modal, WorkspaceLeaf } from 'obsidian';
+import { App, ItemView, Menu, Modal, TFile, WorkspaceLeaf } from 'obsidian';
 import { Computed, compute, inDomain, PriorityName, Settings, Snapshot, StatusName } from './model';
 import { initialUi, UiState } from './templates';
 import * as T from './templates';
@@ -186,7 +186,8 @@ export class ProgressDeckView extends ItemView {
 	}
 
 	private openNote(path: string): void {
-		// 同一篇笔记已在某页签打开 → 直接跳到那个页签，不再新开（0.7.4 Damien 定）；否则新开页签，避免把控制台自己替换掉
+		// 已在某页签打开 → 直接跳到那个页签，不再新开（0.7.4）；
+		// 未打开 → 分屏打开（0.7.7 Damien 定：默认分屏，工作台不被替换）；找不到文件才退回普通新页签
 		const lower = path.toLowerCase();
 		const existing = this.app.workspace.getLeavesOfType('markdown').find(l => {
 			const f = (l.view as { getFile?: () => { path: string } | null }).getFile?.();
@@ -194,6 +195,11 @@ export class ProgressDeckView extends ItemView {
 		});
 		if (existing) {
 			this.app.workspace.revealLeaf(existing);
+			return;
+		}
+		const file = this.app.vault.getAbstractFileByPath(path);
+		if (file instanceof TFile) {
+			void this.app.workspace.getLeaf('split').openFile(file);
 			return;
 		}
 		this.app.workspace.openLinkText(path, '', 'tab');
