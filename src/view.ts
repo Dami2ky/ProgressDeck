@@ -24,6 +24,8 @@ export interface ViewHost {
 	createSubDomain(parentPath: string, name: string, workPaths: readonly string[]): Promise<void>;
 	/** 新建子工作：在父工作同目录创建文档并立为工作（status/domain 继承父 + parent 双链） */
 	createChildWork(parentPath: string, title: string): Promise<void>;
+	/** 把父工作卡里的纯子文档立为工作：补 status/domain（继承父），parent 已由文档自带 */
+	makeWorkFromChild(childPath: string, parentPath: string): Promise<void>;
 	/** 手动刷新：立即重读库内文档与外部会话源（绕过飞书缓存） */
 	refreshNow(): Promise<void>;
 }
@@ -205,6 +207,10 @@ export class ProgressDeckView extends ItemView {
 			case 'note':
 				ev.stopPropagation();
 				if (path) this.openNote(path);
+				break;
+			case 'makework':
+				if (!path) break;
+				void this.host.makeWorkFromChild(path, hit.dataset.parent ?? '');
 				break;
 			case 'newkid':
 				if (!path) break;

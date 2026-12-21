@@ -401,6 +401,37 @@ export function anchorMatchesWork(anchor: string | null | undefined, workPath: s
 }
 
 /**
+ * 组内树形深度优先排序（0.7.1）：父工作在前、子工作紧随其后（递归整棵子树），同层按标题。
+ * parentPath 指向不在本组内的工作（如跨域父子或父被状态筛掉）时，该工作视为根。
+ */
+export function treeSort(items: Work[]): Work[] {
+	const byPath = new Map(items.map(w => [w.path.toLowerCase(), w]));
+	const kidsOf = new Map<Work, Work[]>();
+	const roots: Work[] = [];
+	for (const w of items) {
+		const p = w.parentPath ? byPath.get(w.parentPath.toLowerCase()) : null;
+		if (p && p !== w) {
+			const arr = kidsOf.get(p);
+			if (arr) arr.push(w);
+			else kidsOf.set(p, [w]);
+		} else roots.push(w);
+	}
+	const byTitle = (a: Work, b: Work) => a.title.localeCompare(b.title, 'zh');
+	roots.sort(byTitle);
+	for (const arr of kidsOf.values()) arr.sort(byTitle);
+	const out: Work[] = [];
+	const walk = (w: Work): void => {
+		out.push(w);
+		const k = kidsOf.get(w);
+		if (k) k.forEach(walk);
+	};
+	roots.forEach(walk);
+	const inOut = new Set(out);
+	items.filter(w => !inOut.has(w)).sort(byTitle).forEach(w => out.push(w));
+	return out;
+}
+
+/**
  * 会话沿层继承（0.6.9）：锚定层级中的任何一层，整棵子树都显示这通会话——
  * 锚 = 本工作（直接挂）、= 本工作的父工作（子工作继承父的锚）、= 本工作的某篇子文档（父工作吸收子文档的锚）。
  * parentPath / children 只认有 status 的工作（vaultReader 组装保证）。

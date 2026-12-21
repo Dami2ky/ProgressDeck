@@ -15,6 +15,7 @@ import {
 	mergeSessions,
 	normSessionId,
 	sessionReach,
+	treeSort,
 	pctShares,
 	pickActiveFeishu,
 	runChecks,
@@ -385,4 +386,14 @@ test('sessionReach：锚在本工作/父工作/子文档都算命中（0.6.9 层
 	const lone = work({ path: '独立.md', title: '独立' });
 	assert.equal(sessionReach('汇总.md', lone), false);
 	assert.equal(sessionReach('独立', lone), true);
+});
+
+test('treeSort：父在前子紧随（深度优先）、同层按标题、跨组 parent 视为根（0.7.1）', () => {
+	const mk = (path: string, parentPath: string | null): Work => ({ ...work({ path, title: path }), parentPath });
+	const items = [mk('B.md', null), mk('B-子.md', 'B.md'), mk('A.md', null), mk('A-子.md', 'A.md'), mk('B-子-孙.md', 'B-子.md'), mk('C.md', '不在组内的父.md')];
+	const out = treeSort(items).map(w => w.path);
+	assert.deepEqual(out, ['A.md', 'A-子.md', 'B.md', 'B-子.md', 'B-子-孙.md', 'C.md']);
+	// 环安全：parent 指向自己
+	const self = mk('自指.md', '自指.md');
+	assert.deepEqual(treeSort([self]).map(w => w.path), ['自指.md']);
 });

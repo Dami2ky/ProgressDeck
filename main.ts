@@ -203,6 +203,21 @@ export default class ProgressDeckPlugin extends Plugin {
 		}
 	}
 
+	/** 把子工作卡里的纯子文档立为工作：补 status/domain（继承父）；parent 文档已自带（0.7.1）。 */
+	async makeWorkFromChild(childPath: string, parentPath: string): Promise<void> {
+		const file = this.app.vault.getAbstractFileByPath(childPath);
+		if (!(file instanceof TFile)) {
+			new Notice('ProgressDeck：找不到这篇文档');
+			return;
+		}
+		const parent = this.snapshot?.works.find(w => w.path === parentPath) ?? null;
+		await this.app.fileManager.processFrontMatter(file, fm => {
+			fm.status = '进行';
+			if (parent?.domain) fm.domain = parent.domain;
+		});
+		new Notice('ProgressDeck：已立为工作「' + file.basename + '」');
+	}
+
 	/** 拖拽归域后的提示，几秒内可撤销（Obsidian 的 Ctrl+Z 不覆盖插件写文件）。 */
 	private domainUndoNotice(path: string, oldDomain: string | null, newDomain: string | null): void {
 		const label = (d: string | null) => d ?? '未归域';

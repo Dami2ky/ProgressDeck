@@ -155,7 +155,7 @@
 }
 .pd-side {
 	flex: none;
-	width: 252px;
+	width: 148px;
 	overflow: auto;
 	padding: 12px 10px;
 	background: var(--background-primary);
@@ -177,7 +177,7 @@
 .pd-toggle-ctx,
 .pd-toggle-dom { display: none; }
 @container (max-width: 1100px) {
-	.pd-domains { width: 180px; }
+	.pd-domains { width: 130px; }
 	.pd-context { width: 200px; }
 }
 @container (max-width: 950px) {
@@ -1098,6 +1098,12 @@ button.pd-group-title {
 	display: flex;
 	gap: 8px;
 	margin-top: 12px;
+}
+.pd-kid-make .pd-kid-meta {
+	color: var(--interactive-accent);
+}
+.pd-kid-make .pd-kid-title {
+	opacity: 0.75;
 }
 .pd-kid-add {
 	margin-bottom: 8px;

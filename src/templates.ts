@@ -5,6 +5,7 @@
 import {
 	anchorMatchesWork,
 	sessionReach,
+	treeSort,
 	Computed,
 	PRIORITIES,
 	STATUS,
@@ -231,10 +232,10 @@ function listHtml(list: Work[], grouped: boolean, ui: UiState, c: Computed, fold
 	if (!grouped) return `<div class="pd-rows">${list.map(w => rowHtml(w, c)).join('')}</div>`;
 	const groups: [string, Work[]][] = [];
 	for (const root of c.tree) {
-		const items = list.filter(w => rootOf(w.domain)?.toLowerCase() === root.name.toLowerCase());
+		const items = treeSort(list.filter(w => rootOf(w.domain)?.toLowerCase() === root.name.toLowerCase()));
 		if (items.length) groups.push([root.name, items]);
 	}
-	const unfiled = list.filter(w => !w.domain);
+	const unfiled = treeSort(list.filter(w => !w.domain));
 	if (unfiled.length) groups.push(['未归域', unfiled]);
 	return groups.map(([name, items]) => groupHtml(name, items, c, folded.has(name))).join('');
 }
@@ -532,8 +533,10 @@ function workHtml(w: Work, c: Computed): string {
 				.map(ch => {
 					const cw = c.works.find(x => x.path === ch.path);
 					const dot = cw ? `<span class="pd-dot pd-d-${statusKey(cw.status)}"></span>` : '<span class="pd-dot pd-dot-doc"></span>';
-					const meta = cw ? `${escapeHtml(cw.status)} · ${ago(silentDays(cw, today))}` : '子文档（未立为工作）';
-					return `<div class="pd-kid-row" role="button" tabindex="0" data-action="open" data-path="${escapeHtml(ch.path)}">${dot}<span class="pd-kid-title">${escapeHtml(ch.title)}</span><span class="pd-kid-meta">${meta}</span></div>`;
+					const meta = cw ? `${escapeHtml(cw.status)} · ${ago(silentDays(cw, today))}` : '子文档 · 点击立为工作';
+					const action = cw ? 'open' : 'makework';
+					const title2 = cw ? `查看「${escapeHtml(ch.title)}」详情` : `把「${escapeHtml(ch.title)}」立为工作（status 进行、domain 继承父）`;
+					return `<div class="pd-kid-row${cw ? '' : ' pd-kid-make'}" role="button" tabindex="0" data-action="${action}" data-path="${escapeHtml(ch.path)}" data-parent="${p}" title="${title2}">${dot}<span class="pd-kid-title">${escapeHtml(ch.title)}</span><span class="pd-kid-meta">${meta}</span></div>`;
 				})
 				.join('');
 			return card(
