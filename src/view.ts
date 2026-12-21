@@ -47,6 +47,8 @@ export class ProgressDeckView extends ItemView {
 	private foldedCards = new Set<string>();
 	// 工作列表里被折叠的域分组（组名），会话内记忆
 	private foldedGroups = new Set<string>();
+	// 树形列表里被收起的父工作（路径），会话内记忆
+	private tfolded = new Set<string>();
 	// 工作列表排序方式，会话内记忆
 	private sortMode: 'default' | 'name' | 'domain' = 'default';
 
@@ -151,7 +153,7 @@ export class ProgressDeckView extends ItemView {
 		this.html('.pd-banner-slot', T.bannerHtml(g));
 		this.html('.pd-checkline', T.checklineHtml(g));
 		const keepFocus = !!keepSearch && keepSearch.ownerDocument.activeElement === keepSearch;
-		content.innerHTML = T.contentHtml(g, scoped, this.ui, this.foldedCards, this.foldedGroups, this.sortMode);
+		content.innerHTML = T.contentHtml(g, scoped, this.ui, this.foldedCards, this.foldedGroups, this.sortMode, this.tfolded);
 		root.classList.toggle('pd-ctx-open', this.ctxOpen);
 		root.classList.toggle('pd-dom-open', this.domOpen);
 		if (keepSearch) {
@@ -212,6 +214,14 @@ export class ProgressDeckView extends ItemView {
 				if (!path) break;
 				void this.host.makeWorkFromChild(path, hit.dataset.parent ?? '');
 				break;
+			case 'tfold': {
+				const f = hit.dataset.fold;
+				if (!f) break;
+				if (this.tfolded.has(f)) this.tfolded.delete(f);
+				else this.tfolded.add(f);
+				this.render(true);
+				break;
+			}
 			case 'newkid':
 				if (!path) break;
 				new NewChildWorkModal(this.app, this.host.snapshot?.works.find(x => x.path === path)?.title ?? '', name =>

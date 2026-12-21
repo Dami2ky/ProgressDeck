@@ -401,10 +401,12 @@ export function anchorMatchesWork(anchor: string | null | undefined, workPath: s
 }
 
 /**
- * 组内树形深度优先排序（0.7.1）：父工作在前、子工作紧随其后（递归整棵子树），同层按标题。
- * parentPath 指向不在本组内的工作（如跨域父子或父被状态筛掉）时，该工作视为根。
+ * 树形深度优先排序（0.7.1/0.7.2）：父工作在前、子工作紧随其后（递归整棵子树）；
+ * 同层里**带子树的工作提前**（父们按标题序），无子的按标题序排后面（0.7.2 Damien 定）。
+ * parentPath 指向不在本组内的工作（跨域父子或父被状态筛掉）时，该工作视为根。
+ * folded：被收起的父工作路径集合——其整棵子树从序列中跳过（父行保留，供折叠按钮显示）。
  */
-export function treeSort(items: Work[]): Work[] {
+export function treeSort(items: Work[], folded?: ReadonlySet<string>): Work[] {
 	const byPath = new Map(items.map(w => [w.path.toLowerCase(), w]));
 	const kidsOf = new Map<Work, Work[]>();
 	const roots: Work[] = [];
@@ -417,17 +419,29 @@ export function treeSort(items: Work[]): Work[] {
 		} else roots.push(w);
 	}
 	const byTitle = (a: Work, b: Work) => a.title.localeCompare(b.title, 'zh');
-	roots.sort(byTitle);
-	for (const arr of kidsOf.values()) arr.sort(byTitle);
+	const layerSort = (arr: Work[]) => arr.sort((a, b) => Number(!!kidsOf.get(b)) - Number(!!kidsOf.get(a)) || byTitle(a, b));
+	layerSort(roots);
+	for (const arr of kidsOf.values()) layerSort(arr);
 	const out: Work[] = [];
 	const walk = (w: Work): void => {
 		out.push(w);
+		if (folded?.has(w.path)) return; // 收起的父：子树整段跳过
 		const k = kidsOf.get(w);
 		if (k) k.forEach(walk);
 	};
 	roots.forEach(walk);
+	// 折叠父的后代整组隐藏（不再补尾，0.7.2 修复：收起就该看不见）
+	const skip = new Set<Work>();
+	const collect = (w: Work): void => {
+		skip.add(w);
+		kidsOf.get(w)?.forEach(collect);
+	};
+	for (const fp of folded ?? []) {
+		const f = byPath.get(fp.toLowerCase());
+		if (f) collect(f);
+	}
 	const inOut = new Set(out);
-	items.filter(w => !inOut.has(w)).sort(byTitle).forEach(w => out.push(w));
+	items.filter(w => !inOut.has(w) && !skip.has(w)).sort(byTitle).forEach(w => out.push(w));
 	return out;
 }
 

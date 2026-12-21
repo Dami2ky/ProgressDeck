@@ -173,7 +173,7 @@ export function checklineHtml(c: Computed): string {
 
 /* ---------- 工作列表 ---------- */
 
-function rowHtml(w: Work, c: Computed): string {
+function rowHtml(w: Work, c: Computed, tfolded?: ReadonlySet<string>): string {
 	const today = c.opts.today;
 	const ratio = checklistRatio(w);
 	const sd = silentDays(w, today);
@@ -190,7 +190,10 @@ function rowHtml(w: Work, c: Computed): string {
 	return (
 		`<div class="pd-row" role="button" tabindex="0" draggable="true" data-action="open" data-path="${escapeHtml(w.path)}" title="点标题看详情，拖到左栏域树可改归属">` +
 		`<span class="pd-dot pd-d-${statusKey(w.status)}"></span>` +
-		`<span class="pd-row-main"><span class="pd-row-title">${escapeHtml(w.title)}</span>${
+		(w.children.length
+			? `<button class="pd-fold-caret pd-tfold${tfolded?.has(w.path) ? '' : ' pd-open'}" data-action="tfold" data-fold="${escapeHtml(w.path)}" title="收起或展开子工作"></button>`
+			: '<span class="pd-caret-spacer"></span>') +
+		`<span class="pd-row-main><span class="pd-row-title">${escapeHtml(w.title)}</span>${
 			w.parentPath
 				? `<span class="pd-row-parent" title="所属的父工作">↑ ${escapeHtml(w.parentPath.split('/').pop()!.replace(/\.md$/i, '' ))}</span>`
 				: ''
@@ -214,11 +217,11 @@ const SORT_OPTIONS: [SortMode, string][] = [
 	['domain', '按域'],
 ];
 
-const groupHtml = (name: string, items: Work[], c: Computed, folded: boolean) =>
+const groupHtml = (name: string, items: Work[], c: Computed, folded: boolean, tfolded?: ReadonlySet<string>) =>
 	`<div class="pd-group${folded ? ' pd-folded' : ''}">` +
 	`<button class="pd-group-title pd-fold-toggle" data-action="gfold" data-fold="${escapeHtml(name)}" title="收起或展开"><span class="pd-fold-caret${folded ? '' : ' pd-open'}">▸</span>${escapeHtml(name)}${count(items.length)}</button>` +
 	`<div class="pd-rows">${items
-		.map(w => rowHtml(w, c))
+		.map(w => rowHtml(w, c, tfolded))
 		.join('')}</div></div>`;
 
 function emptyFilterHtml(ui: UiState): string {
@@ -227,17 +230,17 @@ function emptyFilterHtml(ui: UiState): string {
 	return empty(ui.view === 'dashboard' ? '库里还没有工作' : '这个状态下没有工作');
 }
 
-function listHtml(list: Work[], grouped: boolean, ui: UiState, c: Computed, folded: ReadonlySet<string> = new Set<string>()): string {
+function listHtml(list: Work[], grouped: boolean, ui: UiState, c: Computed, folded: ReadonlySet<string> = new Set<string>(), tfolded?: ReadonlySet<string>): string {
 	if (!list.length) return emptyFilterHtml(ui);
-	if (!grouped) return `<div class="pd-rows">${list.map(w => rowHtml(w, c)).join('')}</div>`;
+	if (!grouped) return `<div class="pd-rows">${list.map(w => rowHtml(w, c, tfolded)).join('')}</div>`;
 	const groups: [string, Work[]][] = [];
 	for (const root of c.tree) {
-		const items = treeSort(list.filter(w => rootOf(w.domain)?.toLowerCase() === root.name.toLowerCase()));
+		const items = treeSort(list.filter(w => rootOf(w.domain)?.toLowerCase() === root.name.toLowerCase()), tfolded);
 		if (items.length) groups.push([root.name, items]);
 	}
-	const unfiled = treeSort(list.filter(w => !w.domain));
+	const unfiled = treeSort(list.filter(w => !w.domain), tfolded);
 	if (unfiled.length) groups.push(['未归域', unfiled]);
-	return groups.map(([name, items]) => groupHtml(name, items, c, folded.has(name))).join('');
+	return groups.map(([name, items]) => groupHtml(name, items, c, folded.has(name), tfolded)).join('');
 }
 
 function listSectionHtml(
@@ -247,18 +250,19 @@ function listSectionHtml(
 	c: Computed,
 	folded: ReadonlySet<string>,
 	sortMode: SortMode,
+	tfolded?: ReadonlySet<string>,
 ): string {
 	return card(
 		`${ui.q ? `搜索「${escapeHtml(ui.q)}」` : '工作列表'}${count(list.length)}`,
 		`${scopeName(ui)}；点标题看详情，点 ↗ 直接打开笔记`,
 		`<div class="pd-list-tools"><input type="search" class="pd-search" placeholder="按标题筛选…" value="${escapeHtml(ui.q)}"><select class="pd-sort" title="排序方式">${SORT_OPTIONS.map(
 			o => `<option value="${o[0]}"${sortMode === o[0] ? ' selected' : ''}>${o[1]}</option>`,
-		).join('')}</select></div><div class="pd-list">${listHtml(list, grouped, ui, c, folded)}</div>`,
+		).join('')}</select></div><div class="pd-list">${listHtml(list, grouped, ui, c, folded, tfolded)}</div>`,
 	);
 }
 
 /** 当前页要列出的工作：按域筛选、按所选方式排序。 */
-function listFor(sc: Computed, ui: UiState, sortMode: SortMode): Work[] {
+function listFor(sc: Computed, ui: UiState, sortMode: SortMode, tfolded?: ReadonlySet<string>): Work[] {
 	const match = (w: Work) => !ui.q || w.title.toLowerCase().includes(ui.q.toLowerCase());
 	const source = ui.view === 'status' ? sc.works.filter(w => w.status === ui.status) : sc.works;
 	const list = source.filter(match);
@@ -270,13 +274,13 @@ function listFor(sc: Computed, ui: UiState, sortMode: SortMode): Work[] {
 			(a, b) => rank(a) - rank(b) || (a.domain ?? '').localeCompare(b.domain ?? '', 'zh') || a.title.localeCompare(b.title, 'zh'),
 		);
 	}
-	// 默认：状态、优先级、回顾日、标题
-	return [...list].sort((a, b) => byList(a, b, sc.opts.today));
+	// 默认：树形深度优先（父带子树成组提前，0.7.2）
+	return treeSort([...list].sort((a, b) => byList(a, b, sc.opts.today)), tfolded);
 }
 
 /** 当前页的工作列表区块；搜索框输入时只重画这一块。 */
-export function listSectionFor(sc: Computed, ui: UiState, folded: ReadonlySet<string> = new Set<string>(), sortMode: SortMode = 'default'): string {
-	return listSectionHtml(listFor(sc, ui, sortMode), ui.view !== 'status' && ui.domain === ALL && sortMode === 'default', ui, sc, folded, sortMode);
+export function listSectionFor(sc: Computed, ui: UiState, folded: ReadonlySet<string> = new Set<string>(), sortMode: SortMode = 'default', tfolded?: ReadonlySet<string>): string {
+	return listSectionHtml(listFor(sc, ui, sortMode, tfolded), ui.view !== 'status' && ui.domain === ALL && sortMode === 'default', ui, sc, folded, sortMode, tfolded);
 }
 
 /* ---------- 仪表盘 ---------- */
@@ -307,6 +311,7 @@ function dashboardHtml(
 	folded: ReadonlySet<string>,
 	foldedGroups: ReadonlySet<string>,
 	sortMode: SortMode,
+	tfolded?: ReadonlySet<string>,
 ): string {
 	const today = sc.opts.today;
 	const match = (w: Work) => !ui.q || w.title.toLowerCase().includes(ui.q.toLowerCase());
@@ -351,7 +356,7 @@ function dashboardHtml(
 		.filter(d => d.n === 0)
 		.map(d => `<section class="pd-card pd-zero"><div class="pd-card-title">${d.title}</div></section>`)
 		.join('');
-	return kpiHtml(sc, ui) + top + `<div class="pd-list-slot">${listSectionFor(sc, ui, foldedGroups, sortMode)}</div>` + bottom;
+	return kpiHtml(sc, ui) + top + `<div class="pd-list-slot">${listSectionFor(sc, ui, foldedGroups, sortMode, tfolded)}</div>` + bottom;
 }
 
 /* ---------- 状态页 ---------- */
@@ -375,7 +380,7 @@ function dist(title: string, items: [string, number][]): string {
 	);
 }
 
-function statusHtml(name: string, sc: Computed, ui: UiState, foldedGroups: ReadonlySet<string>, sortMode: SortMode): string {
+function statusHtml(name: string, sc: Computed, ui: UiState, foldedGroups: ReadonlySet<string>, sortMode: SortMode, tfolded?: ReadonlySet<string>): string {
 	const today = sc.opts.today;
 	const all = sc.works.filter(w => w.status === name);
 	const roots = new Set(all.map(w => rootOf(w.domain)).filter(Boolean)).size;
@@ -396,7 +401,7 @@ function statusHtml(name: string, sc: Computed, ui: UiState, foldedGroups: Reado
 		}</div>` +
 		`<div class="pd-minis">${minis}</div>` +
 		`<div class="pd-two">${dist('按优先级分布', PRIORITIES.map(p => [p.name, all.filter(w => w.priority === p.name).length]))}${dist('按域分布', byDomain)}</div>` +
-		`<div class="pd-list-slot">${listSectionFor(sc, ui, foldedGroups, sortMode)}</div>`
+		`<div class="pd-list-slot">${listSectionFor(sc, ui, foldedGroups, sortMode, tfolded)}</div>`
 	);
 }
 
@@ -564,6 +569,7 @@ export function contentHtml(
 	folded: ReadonlySet<string> = new Set<string>(),
 	foldedGroups: ReadonlySet<string> = new Set<string>(),
 	sortMode: SortMode = 'default',
+	tfolded?: ReadonlySet<string>,
 ): string {
 	if (ui.view === 'work') {
 		const w = g.works.find(x => x.path === ui.work);
@@ -574,8 +580,8 @@ export function contentHtml(
 	if (ui.view === 'status') {
 		const s = STATUS.find(x => x.name === ui.status);
 		return s
-			? statusHtml(s.name, sc, ui, foldedGroups, sortMode)
+			? statusHtml(s.name, sc, ui, foldedGroups, sortMode, tfolded)
 			: empty('没有这个状态', '', '<button class="pd-link" data-action="tab">回仪表盘</button>');
 	}
-	return dashboardHtml(sc, ui, folded, foldedGroups, sortMode);
+	return dashboardHtml(sc, ui, folded, foldedGroups, sortMode, tfolded);
 }

@@ -1105,6 +1105,20 @@ button.pd-group-title {
 .pd-kid-make .pd-kid-title {
 	opacity: 0.75;
 }
+.pd-caret-spacer {
+	flex: none;
+	width: 14px;
+}
+button.pd-tfold {
+	flex: none;
+	width: 14px;
+	padding: 0;
+	border: 0;
+	background: none;
+	cursor: pointer;
+	color: var(--text-muted);
+}
+
 .pd-kid-add {
 	margin-bottom: 8px;
 }
