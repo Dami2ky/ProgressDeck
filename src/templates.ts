@@ -196,7 +196,7 @@ function rowHtml(w: Work, c: Computed, tfolded?: ReadonlySet<string>): string {
 		(w.children.length
 			? `<button class="pd-fold-caret pd-tfold${tfolded?.has(w.path) ? '' : ' pd-open'}" data-action="tfold" data-fold="${escapeHtml(w.path)}" title="收起或展开子工作"></button>`
 			: '<span class="pd-caret-spacer"></span>') +
-		`<span class="pd-row-main><span class="pd-row-title">${escapeHtml(w.title)}</span>${
+		`<span class="pd-row-main"><span class="pd-row-title">${escapeHtml(w.title)}</span>${
 			w.parentPath
 				? `<span class="pd-row-parent" title="所属的父工作">↑ ${escapeHtml(w.parentPath.split('/').pop()!.replace(/\.md$/i, '' ))}</span>`
 				: ''

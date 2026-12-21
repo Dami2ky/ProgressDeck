@@ -407,11 +407,12 @@ export function anchorMatchesWork(anchor: string | null | undefined, workPath: s
 }
 
 /**
- * 树形深度优先排序（0.7.1/0.7.2）：父工作在前、子工作紧随其后（递归整棵子树）；
- * 同层里**带子树的工作提前**（父们按 cmp 排序，默认标题序），无子的按 cmp 排后面（0.7.2 Damien 定）。
+ * 树形深度优先排序（0.7.1/0.7.2，0.7.6 Damien 反转同层规则）：父工作在前、子工作紧随其后（递归整棵子树）；
+ * 同层里**无子的孤项提前**、带子树的工作垫后（各自按 cmp 排序，默认标题序）——取代 0.7.2「带子树提前」
+ * （study 场景：无子的知乎学习使用应排在带子的碎片学习前面）。
  * parentPath 指向不在本组内的工作（跨域父子或父被状态筛掉）时，该工作视为根。
  * folded：被收起的父工作路径集合——其整棵子树从序列中跳过（父行保留，供折叠按钮显示）。
- * cmp：同层比较键（0.7.4）——「按优先级」排序传入 byPriorityThenTitle。
+ * cmp：同层比较键（0.7.4）。
  */
 export function treeSort(items: Work[], folded?: ReadonlySet<string>, cmp?: (a: Work, b: Work) => number): Work[] {
 	const byPath = new Map(items.map(w => [w.path.toLowerCase(), w]));
@@ -426,7 +427,7 @@ export function treeSort(items: Work[], folded?: ReadonlySet<string>, cmp?: (a: 
 		} else roots.push(w);
 	}
 	const byTitle = cmp ?? ((a: Work, b: Work) => a.title.localeCompare(b.title, 'zh'));
-	const layerSort = (arr: Work[]) => arr.sort((a, b) => Number(!!kidsOf.get(b)) - Number(!!kidsOf.get(a)) || byTitle(a, b));
+	const layerSort = (arr: Work[]) => arr.sort((a, b) => Number(!!kidsOf.get(a)) - Number(!!kidsOf.get(b)) || byTitle(a, b));
 	layerSort(roots);
 	for (const arr of kidsOf.values()) layerSort(arr);
 	const out: Work[] = [];

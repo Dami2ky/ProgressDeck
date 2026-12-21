@@ -391,25 +391,26 @@ test('sessionReach：锚在本工作/父工作/子文档都算命中（0.6.9 层
 	assert.equal(sessionReach('独立', lone), true);
 });
 
-test('treeSort：带子树的父提前、同层标题序、父前子紧随、折叠跳过子树（0.7.2）', () => {
+test('treeSort：无子孤项提前、带子树垫后、父前子紧随、折叠跳过子树（0.7.6 反转 0.7.2）', () => {
 	const mk = (path: string, parentPath: string | null): Work => ({ ...work({ path, title: path }), parentPath });
 	const items = [mk('A.md', null), mk('B.md', null), mk('B-子.md', 'B.md'), mk('B-孙.md', 'B-子.md'), mk('C.md', '不在组内的父.md')];
-	assert.deepEqual(treeSort(items).map(w => w.path), ['B.md', 'B-子.md', 'B-孙.md', 'A.md', 'C.md']);
-	assert.deepEqual(treeSort(items, new Set(['B.md'])).map(w => w.path), ['B.md', 'A.md', 'C.md']);
+	// 无子 A、C 在前（标题序），带子的 B 垫后；父前子紧随
+	assert.deepEqual(treeSort(items).map(w => w.path), ['A.md', 'C.md', 'B.md', 'B-子.md', 'B-孙.md']);
+	assert.deepEqual(treeSort(items, new Set(['B.md'])).map(w => w.path), ['A.md', 'C.md', 'B.md']);
 	const self = mk('自指.md', '自指.md');
 	assert.deepEqual(treeSort([self]).map(w => w.path), ['自指.md']);
 });
 
-test('treeSort：cmp 比较键按优先级排同层（0.7.4 按优先级排序）', () => {
+test('treeSort：cmp 比较键排同层、带子树垫后（0.7.4 引入 / 0.7.6 反转）', () => {
 	const mk = (path: string, parentPath: string | null, priority: '高' | '中' | '低'): Work => ({
 		...work({ path, title: path, priority }),
 		parentPath,
 	});
 	const items = [mk('低.md', null, '低'), mk('高2.md', null, '高'), mk('中.md', null, '中'), mk('高1.md', null, '高')];
 	assert.deepEqual(treeSort(items, undefined, byPriorityThenTitle).map(w => w.path), ['高1.md', '高2.md', '中.md', '低.md']);
-	// 父带子树仍提前：高优先级无子，低优先级带子——带子树的排前面
+	// 无子的「高」提前，低优先级带子树垫后（0.7.6 反转）
 	const tree = [mk('高.md', null, '高'), mk('低父.md', null, '低'), mk('低子.md', '低父.md', '低')];
-	assert.deepEqual(treeSort(tree, undefined, byPriorityThenTitle).map(w => w.path), ['低父.md', '低子.md', '高.md']);
+	assert.deepEqual(treeSort(tree, undefined, byPriorityThenTitle).map(w => w.path), ['高.md', '低父.md', '低子.md']);
 });
 
 test('groupInnerSort：裸域在前、子域聚拢垫后、桶内树形（0.7.4）', () => {
