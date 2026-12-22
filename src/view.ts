@@ -3,7 +3,7 @@
  * 只负责界面状态和点击；所有数字由 model 算，所有 HTML 由 templates 生成。
  */
 import { App, ItemView, Menu, Modal, TFile, WorkspaceLeaf } from 'obsidian';
-import { Computed, compute, inDomain, PriorityName, Settings, Snapshot, StatusName } from './model';
+import { Computed, compute, inDomain, NO_ASSISTANT, PriorityName, Settings, Snapshot, StatusName, Work } from './model';
 import { initialUi, UiState } from './templates';
 import * as T from './templates';
 
@@ -45,8 +45,6 @@ export class ProgressDeckView extends ItemView {
 	private domOpen = false;
 	// 拖放归域时当前高亮的落点节点
 	private dropHover: HTMLElement | null = null;
-	// 仪表盘上被折叠的跟进卡（due / stale / gap），会话内记忆
-	private foldedCards = new Set<string>();
 	// 工作列表里被折叠的域分组（组名），会话内记忆
 	private foldedGroups = new Set<string>();
 	// 树形列表里被收起的父工作（路径），会话内记忆
@@ -88,7 +86,9 @@ export class ProgressDeckView extends ItemView {
 			'</header>' +
 			'<div class="pd-banner-slot"></div>' +
 			'<main class="pd-layout">' +
+			'<aside class="pd-side pd-assist"></aside>' +
 			'<aside class="pd-side pd-domains">' +
+			'<div class="pd-classify-slot"></div>' +
 			'<div class="pd-side-title">域 <b class="pd-domain-count"></b></div>' +
 			'<div class="pd-domain-hint"></div>' +
 			'<nav class="pd-tree-slot" aria-label="域树"></nav>' +
@@ -153,26 +153,43 @@ export class ProgressDeckView extends ItemView {
 			content.innerHTML = '<div class="pd-empty"><b>正在读取…</b>库比较大时会慢一两秒。</div>';
 			return;
 		}
-		const scoped = compute(g.works.filter(w => inDomain(w, this.ui.domain)), g.opts);
+		const scoped = compute(this.scopedWorks(g), g.opts);
+		// 按助手分类时，域树用「该助手子集」的树（不受域筛选影响，与按域模式的树同级）；其余口径随域筛选
+		const treeSrc = this.ui.classify === 'assistant' && this.ui.assistant ? compute(this.assistantWorks(g), g.opts) : g;
 		// 顶部计数与状态页签跟随域筛选（选域后显示该域的数字）；语境/横幅/底部校验保持全库口径
 		this.text('.pd-brand-stats', T.brandStatsHtml(scoped));
 		this.html('.pd-tabs', T.tabsHtml(scoped, this.ui));
 		this.text('.pd-domain-count', T.domainCountHtml(g));
 		this.html('.pd-domain-hint', T.domainHintHtml(g));
-		this.html('.pd-tree-slot', T.treeHtml(g, this.ui));
+		this.html('.pd-tree-slot', T.treeHtml(treeSrc, this.ui));
+		this.html('.pd-classify-slot', T.classifySwitchHtml(this.ui));
+		this.html('.pd-assist', this.ui.classify === 'assistant' ? T.assistantBarHtml(g, this.ui) : '');
 		this.html('.pd-context', T.contextHtml(g));
 		this.html('.pd-banner-slot', T.bannerHtml(g));
 		this.html('.pd-checkline', T.checklineHtml(g));
 		const keepFocus = !!keepSearch && keepSearch.ownerDocument.activeElement === keepSearch;
-		content.innerHTML = T.contentHtml(g, scoped, this.ui, this.foldedCards, this.foldedGroups, this.sortMode, this.tfolded);
+		content.innerHTML = T.contentHtml(g, scoped, this.ui, this.foldedGroups, this.sortMode, this.tfolded);
 		root.classList.toggle('pd-ctx-open', this.ctxOpen);
 		root.classList.toggle('pd-dom-open', this.domOpen);
+		root.classList.toggle('pd-asm', this.ui.classify === 'assistant');
 		if (keepSearch) {
 			content.querySelector('.pd-search')?.replaceWith(keepSearch);
 			// 换出去的那一下焦点会丢，换回来后补上
 			if (keepFocus) keepSearch.focus({ preventScroll: true });
 		}
 		if (keepScroll) content.scrollTop = top;
+	}
+
+	/** 当前主区列表的工作集合（0.8.0）：按助手分类时先按所选助手过滤（并集口径），再叠域筛选。 */
+	private scopedWorks(g: Computed): Work[] {
+		const base = this.ui.classify === 'assistant' && this.ui.assistant ? this.assistantWorks(g) : g.works;
+		return base.filter(w => inDomain(w, this.ui.domain));
+	}
+
+	/** 所选助手的工作集合（0.8.0）：NO_ASSISTANT = 无会话组。 */
+	private assistantWorks(g: Computed): Work[] {
+		if (this.ui.assistant === NO_ASSISTANT) return g.noneAssistant;
+		return g.byAssistant.get(this.ui.assistant ?? '') ?? g.works;
 	}
 
 	private text(selector: string, value: string): void {
@@ -305,14 +322,35 @@ export class ProgressDeckView extends ItemView {
 				ev.stopPropagation();
 				void this.host.refreshNow();
 				break;
-			case 'fold': {
-				const id = hit.dataset.fold;
-				if (!id) break;
-				if (this.foldedCards.has(id)) this.foldedCards.delete(id);
-				else this.foldedCards.add(id);
-				this.render(true);
+			case 'classify': {
+				// 左栏分类方式切换（0.8.0）：按域 = 现状；按助手 = 首次进入自动选第一个助手（Damien 定）
+				const cls = hit.dataset.classify === 'assistant' ? 'assistant' : 'domain';
+				if (cls === 'assistant' && !this.ui.assistant) {
+					const first = this.global?.byAssistant.keys().next().value as string | undefined;
+					this.go({ classify: 'assistant', assistant: first ?? NO_ASSISTANT, work: null, ...(this.ui.view === 'work' ? { view: 'dashboard', status: null } : {}) });
+				} else {
+					this.go({ classify: cls, work: null, ...(this.ui.view === 'work' ? { view: 'dashboard', status: null } : {}) });
+				}
 				break;
 			}
+			case 'assistant': {
+				// 助手标签点击（0.8.0）：切助手 → 域树换成该助手下的域；详情页上点助手 = 退回工作列表
+				const a = hit.dataset.assistant ?? NO_ASSISTANT;
+				if (this.domOpen) this.domOpen = false; // 浮层里选完就收起
+				if (this.ui.view === 'work') this.go({ classify: 'assistant', assistant: a, view: 'dashboard', status: null, work: null });
+				else {
+					this.ui.assistant = a;
+					this.render();
+				}
+				break;
+			}
+			case 'focus':
+				// 提醒线点击（0.8.0 B 案）：主区切到对应关注子列表
+				this.go({ focus: (hit.dataset.focus as 'due' | 'stale' | 'gap' | undefined) ?? null, view: 'dashboard', status: null, work: null });
+				break;
+			case 'clear-focus':
+				this.go({ focus: null });
+				break;
 			case 'gfold': {
 				const name = hit.dataset.fold;
 				if (!name) break;
@@ -460,6 +498,7 @@ export class ProgressDeckView extends ItemView {
 				return;
 			}
 			if (this.ui.view !== 'dashboard') this.back();
+			else if (this.ui.focus) this.go({ focus: null }); // 关注子列表先退回工作列表
 			return;
 		}
 		// 用键盘操作 role=button 的行

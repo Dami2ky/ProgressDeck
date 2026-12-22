@@ -311,6 +311,10 @@ export interface Computed {
 	rootLevel: 'ok' | 'warn' | 'over';
 	unfiled: Work[];
 	recent: Work[];
+	/** 按助手分组（0.8.0）：台账「助手」→ 挂有该助手会话的工作。并集口径——一篇工作挂了多个助手的会话就出现在多个键下；键序 = 工作清单里首次出现的顺序 */
+	byAssistant: Map<string, Work[]>;
+	/** 没有任何可归助手会话的工作（「无会话」组，0.8.0） */
+	noneAssistant: Work[];
 	opts: ComputeOptions;
 }
 
@@ -320,6 +324,19 @@ export function compute(works: readonly Work[], opts: ComputeOptions): Computed 
 	for (const s of STATUS) byStatus[s.name] = list.filter(w => w.status === s.name);
 	const tree = buildTree(opts.domainPaths, opts.rootTags, list);
 	const rootCount = tree.length;
+	// 助手分组（0.8.0）：并集口径，一篇工作出现在它挂的每个助手的组里；无可归会话的落「无会话」
+	const byAssistant = new Map<string, Work[]>();
+	const noneAssistant: Work[] = [];
+	for (const w of list) {
+		const assistants = workAssistants(w, opts.feishuSessions ?? []);
+		if (assistants.length) {
+			for (const a of assistants) {
+				const arr = byAssistant.get(a);
+				if (arr) arr.push(w);
+				else byAssistant.set(a, [w]);
+			}
+		} else noneAssistant.push(w);
+	}
 	return {
 		works: list,
 		total: list.length,
@@ -335,6 +352,8 @@ export function compute(works: readonly Work[], opts: ComputeOptions): Computed 
 		rootLevel: rootCount > opts.hardCap ? 'over' : rootCount > opts.remindAt ? 'warn' : 'ok',
 		unfiled: list.filter(w => !w.domain),
 		recent: [...list].sort((a, b) => lastActivity(b) - lastActivity(a)).slice(0, 5),
+		byAssistant,
+		noneAssistant,
 		opts,
 	};
 }
@@ -469,8 +488,10 @@ export function byPriorityThenTitle(a: Work, b: Work): number {
 }
 
 /**
- * 域分组组内的排序（0.7.4 Damien 定「裸域在前、子域组垫后」）：
- * domain 精确等于组域名的工作排前面；属子域的工作按子域路径拼音序聚拢、垫在后面。
+ * 域分组组内的排序（0.7.4 Damien 定「裸域在前、子域组垫后」；0.8.0 改子域顺序）：
+ * domain 精确等于组域名的工作排前面；属子域的工作按子域聚拢、垫在后面。
+ * 子域之间的顺序（0.8.0 Damien 定）：按子域内工作的最高优先级（高→中→低）排，
+ * 同档子域再按名称拼音序兜底——子域自身没有 priority 字段，键从子域内工作派生。
  * 各桶内部仍 treeSort（父带子树，folded 照常生效）。
  */
 export function groupInnerSort(items: Work[], rootName: string, folded?: ReadonlySet<string>): Work[] {
@@ -483,8 +504,11 @@ export function groupInnerSort(items: Work[], rootName: string, folded?: Readonl
 		if (arr) arr.push(w);
 		else buckets.set(w.domain.toLowerCase(), [w]);
 	}
-	const order = [...buckets.values()].map(arr => arr[0].domain!).sort((a, b) => byNameZh(a, b));
-	return [...treeSort(bare, folded), ...order.flatMap(d => treeSort(buckets.get(d.toLowerCase())!, folded))];
+	const priRank = (p: string) => (p === '高' ? 0 : p === '中' ? 1 : 2);
+	const order = [...buckets.values()]
+		.map(arr => ({ domain: arr[0].domain!, rank: Math.min(...arr.map(w => priRank(w.priority))) }))
+		.sort((a, b) => a.rank - b.rank || byNameZh(a.domain, b.domain));
+	return [...treeSort(bare, folded), ...order.flatMap(x => treeSort(buckets.get(x.domain.toLowerCase())!, folded))];
 }
 
 /**
@@ -519,6 +543,24 @@ export function sessionReach(anchor: string | null | undefined, w: Work): boolea
 	if (anchorMatchesWork(anchor, w.path)) return true;
 	if (w.parentPath && anchorMatchesWork(anchor, w.parentPath)) return true;
 	return w.children.some(c => anchorMatchesWork(anchor, c.path));
+}
+
+/** 「无会话」组的标识值（0.8.0）：UiState.assistant 用它表示选中无会话组。 */
+export const NO_ASSISTANT = '__pdnone__';
+
+/**
+ * 一篇工作挂到的助手集合（0.8.0，按助手分类的派生键）：
+ * 台账里锚能 reach 本工作的会话的「助手」并集；纯 goal-guard 会话与未填助手的台账行不参与（没有助手数据）。
+ * 会话卡用同一个 sessionReach 口径——锚在子文档的会话，父工作也算挂到。
+ */
+export function workAssistants(w: Work, feishu: readonly FeishuSession[]): string[] {
+	const out: string[] = [];
+	for (const s of feishu) {
+		const a = s.assistant?.trim();
+		if (!a) continue;
+		if (sessionReach(s.anchorPath, w) && !out.includes(a)) out.push(a);
+	}
+	return out;
 }
 
 /** 会话卡里的一行：一通会话。goal / detail 为空字符串 = 不显示该行。 */

@@ -170,7 +170,7 @@
 	flex: 1;
 	min-width: 0;
 	overflow: auto;
-	padding: 16px 18px 28px;
+	padding: 0 18px 28px; /* 上边距收掉（0.8.0 Damien：内容紧贴窗口上部） */
 }
 /* 窄的时候（按视图自身宽度判断，放侧栏也适用）：
    1100 以下收窄两侧栏；950 以下右栏藏、顶栏「语境」按钮开浮层；520 以下左栏也藏、「域」按钮开浮层。 */
@@ -196,6 +196,7 @@
 }
 @container (max-width: 520px) {
 	.pd-domains { display: none; }
+	.pd.pd-asm .pd-assist { display: none; }
 	.pd-brand-stats { display: none; }
 	.pd-toggle-dom { display: inline-block; }
 	.pd.pd-dom-open .pd-domains {
@@ -207,6 +208,21 @@
 		width: min(260px, 80%);
 		z-index: 5;
 		box-shadow: 10px 0 24px rgba(0, 0, 0, 0.18);
+	}
+	/* 按助手分类时（0.8.0）：助手列与域树一起进浮层，助手列贴最左、域树让位 */
+	.pd.pd-asm.pd-dom-open .pd-assist {
+		display: flex;
+		position: absolute;
+		top: 0;
+		left: 0;
+		bottom: 0;
+		width: 92px;
+		z-index: 6;
+		box-shadow: 10px 0 24px rgba(0, 0, 0, 0.18);
+	}
+	.pd.pd-asm.pd-dom-open .pd-domains {
+		left: 92px;
+		width: calc(min(260px, 80%) - 92px);
 	}
 }
 
@@ -318,36 +334,93 @@
 	color: var(--text-muted);
 	margin-bottom: 10px;
 }
-.pd-kpi {
-	display: grid;
-	grid-template-columns: repeat(5, 1fr);
-	gap: 12px;
+/* ---------- 左栏分类切换与助手标签列（0.8.0） ---------- */
+.pd-classify {
+	display: flex;
+	gap: 4px;
+	margin-bottom: 10px;
 }
-.pd-kpi .pd-card {
-	margin-bottom: 0;
-	padding-top: 12px;
-	text-align: left;
-	border-top: 3px solid var(--pd-st);
-}
-.pd-kpi .pd-card:hover { background: var(--background-primary-alt); }
-.pd-kpi-n {
-	font-size: 34px;
-	font-weight: 700;
-	line-height: 1.15;
-	font-variant-numeric: tabular-nums;
-}
-.pd-kpi-l {
-	font-size: 13px;
-	color: var(--text-muted);
-	display:flex;
-	align-items: center;
-	gap: 6px;
-}
-.pd-scope {
+.pd-clbtn {
+	flex: 1;
 	font-size: 12px;
-	color: var(--text-faint);
-	margin: 6px 2px 14px;
+	padding: 3px 0;
+	border-radius: 6px;
+	color: var(--text-muted);
+	background: transparent;
+	border: 1px solid transparent;
+	cursor: pointer;
 }
+.pd-clbtn:hover { background: var(--background-modifier-hover); color: var(--text-normal); }
+.pd-clbtn.pd-on {
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+	font-weight: 700;
+}
+/* 最左助手标签列：只在按助手分类（pd-asm）时显示；并集口径——计数之和可大于工作总数 */
+.pd-assist {
+	display: none;
+	flex-direction: column;
+	gap: 4px;
+	width: 92px;
+	padding: 12px 8px;
+}
+.pd.pd-asm .pd-assist { display: flex; }
+.pd-aitem {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 4px;
+	width: 100%;
+	font-size: 12.5px;
+	padding: 5px 7px;
+	border-radius: 6px;
+	color: var(--text-normal);
+	background: transparent;
+	border: 0;
+	cursor: pointer;
+	text-align: left;
+}
+.pd-aitem:hover { background: var(--background-modifier-hover); }
+.pd-aitem .pd-n { color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.pd-aitem.pd-on {
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+	font-weight: 700;
+}
+.pd-aitem.pd-on .pd-n { color: var(--text-on-accent); }
+.pd-aname {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* ---------- 提醒线（0.8.0 B 案：仪表盘卡去掉后的极简信号行） ---------- */
+.pd-notice {
+	display: flex;
+	gap: 8px;
+	margin-bottom: 12px;
+}
+.pd-notice-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	font-size: 12.5px;
+	padding: 4px 10px;
+	border-radius: 14px;
+	color: var(--text-muted);
+	background: var(--background-secondary);
+	border: 1px solid var(--background-modifier-border);
+	cursor: pointer;
+}
+.pd-notice-item:hover { color: var(--text-normal); background: var(--background-modifier-hover); }
+.pd-notice-item.pd-on {
+	color: var(--text-on-accent);
+	background: var(--interactive-accent);
+	border-color: var(--interactive-accent);
+	font-weight: 700;
+}
+.pd-notice-item.pd-on .pd-n { color: var(--text-on-accent); }
+.pd-focus-foot { margin-bottom: 14px; }
 
 /* 状态配色 */
 .pd-d-plan, .pd-k-plan { --pd-st: var(--pd-st-plan); }
@@ -569,27 +642,6 @@
 	gap: 6px;
 	align-items: center;
 }
-.pd-tbl {
-	width: 100%;
-	border-collapse: collapse;
-	font-size: 13px;
-}
-.pd-tbl th {
-	text-align: left;
-	font-weight: 600;
-	color: var(--text-muted);
-	font-size: 12px;
-	padding: 4px 10px;
-	border-bottom: 1px solid var(--background-modifier-border);
-}
-.pd-tbl td {
-	padding: 7px 10px;
-	border-bottom: 1px solid var(--background-modifier-border);
-}
-.pd-tbl tr:last-child td { border-bottom: 0; }
-.pd-tbl tbody tr { cursor: pointer; }
-.pd-tbl tbody tr:hover { background: var(--background-modifier-hover); }
-.pd-tbl .pd-t { font-weight: 600; }
 .pd-search {
 	margin-bottom: 8px;
 	width: 240px;

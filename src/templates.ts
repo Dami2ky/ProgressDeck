@@ -10,6 +10,7 @@ import {
 	hideFolded,
 	byPriorityThenTitle,
 	Computed,
+	NO_ASSISTANT,
 	PRIORITIES,
 	STATUS,
 	TreeNode,
@@ -45,9 +46,25 @@ export interface UiState {
 	/** 收起的域节点；不在里面的默认展开 */
 	collapsed: string[];
 	q: string;
+	/** 左侧分类方式（0.8.0）：按域（现状）/ 按助手（最左助手标签列 + 该助手下的域树） */
+	classify: 'domain' | 'assistant';
+	/** 按助手分类时选中的助手（台账「助手」值或 NO_ASSISTANT）；domain 模式下保留记忆 */
+	assistant: string | null;
+	/** 仪表盘关注子列表（0.8.0 B 案）：due / stale / gap；null = 正常工作列表 */
+	focus: 'due' | 'stale' | 'gap' | null;
 }
 
-export const initialUi = (): UiState => ({ view: 'dashboard', status: null, work: null, domain: ALL, collapsed: [], q: '' });
+export const initialUi = (): UiState => ({
+	view: 'dashboard',
+	status: null,
+	work: null,
+	domain: ALL,
+	collapsed: [],
+	q: '',
+	classify: 'domain',
+	assistant: null,
+	focus: null,
+});
 
 /* ---------- 小工具 ---------- */
 
@@ -128,6 +145,31 @@ export function treeHtml(c: Computed, ui: UiState): string {
 		`<div class="pd-tree">${c.tree.map(r => treeNodeHtml(r, ui)).join('')}</div>` +
 		`<div class="pd-tnode pd-unfiled${t(ui.domain === NONE)}${c.unfiled.length ? '' : ' pd-zero'}" role="button" tabindex="0" data-action="node" data-path="${NONE}"><button class="pd-caret" disabled>▸</button><span class="pd-tname">未归域</span>${count(c.unfiled.length)}</div>`
 	);
+}
+
+/* ---------- 左栏：分类切换与助手标签列（0.8.0） ---------- */
+
+/** 左栏顶部的分类方式切换：「按域」（现状）/「按助手」（0.8.0）。 */
+export function classifySwitchHtml(ui: UiState): string {
+	const on = (active: boolean) => (active ? ' pd-on' : '');
+	return (
+		'<div class="pd-classify">' +
+		`<button class="pd-clbtn${on(ui.classify === 'domain')}" data-action="classify" data-classify="domain" title="按域树分类（现状）">按域</button>` +
+		`<button class="pd-clbtn${on(ui.classify === 'assistant')}" data-action="classify" data-classify="assistant" title="按助手分类：最左助手标签列 → 该助手下的域树">按助手</button>` +
+		'</div>'
+	);
+}
+
+/**
+ * 最左助手标签列（0.8.0 Damien 定）：只在「按助手」分类下显示。
+ * 助手 = 台账「助手」单选值（并集口径，一篇工作可出现在多个助手）；末尾固定「无会话」组。
+ * 选中助手后，旁边的域树被过滤为该助手涉足的域（树形展开复用现有渲染）。
+ */
+export function assistantBarHtml(c: Computed, ui: UiState): string {
+	const item = (key: string, label: string, n: number) =>
+		`<button class="pd-aitem${ui.assistant === key ? ' pd-on' : ''}" data-action="assistant" data-assistant="${escapeHtml(key)}" title="看${label === '无会话' ? '没挂任何台账会话的' : `${label} 有会话的`}工作"><span class="pd-aname">${escapeHtml(label)}</span>${count(n)}</button>`;
+	const entries = [...c.byAssistant.entries()].map(([a, ws]) => item(a, a, ws.length));
+	return entries.join('') + item(NO_ASSISTANT, '无会话', c.noneAssistant.length);
 }
 
 /* ---------- 右栏：语境（恒为全库口径） ---------- */
@@ -283,78 +325,58 @@ export function listSectionFor(sc: Computed, ui: UiState, folded: ReadonlySet<st
 
 /* ---------- 仪表盘 ---------- */
 
-function kpiHtml(sc: Computed, ui: UiState): string {
+/**
+ * 极简提醒线（0.8.0 Damien 定 B 案）：顶部仪表盘整块去掉（详情页已有状态汇总，重复），
+ * 到期 / 静默 / 待补 #Archive 三个信号收进一行，点击切入主区对应子列表（ui.focus）。
+ * 全为 0 时不显示。
+ */
+export function noticeHtml(sc: Computed, ui: UiState): string {
+	const items: [string, number, 'due' | 'stale' | 'gap'][] = [
+		['待回顾', sc.due.length, 'due'],
+		['静默预警', sc.stale.length, 'stale'],
+		['待补 #Archive', sc.unarchived.length, 'gap'],
+	];
+	const shown = items.filter(x => x[1] > 0);
+	if (!shown.length) return '';
 	return (
-		`<div class="pd-kpi">${STATUS.map(s =>
-			`<button class="pd-card pd-kpi-card pd-k-${s.key}" data-action="status" data-status="${s.name}" title="查看全部「${s.name}」的工作">` +
-			`<div class="pd-kpi-n">${sc.byStatus[s.name].length}</div><div class="pd-kpi-l"><span class="pd-dot pd-d-${s.key}"></span>${s.name}</div></button>`,
-		).join('')}</div>` +
-		`<div class="pd-scope">${scopeName(ui)}；点卡片进入该状态的全部工作${
-			ui.domain !== ALL ? ' <button class="pd-link" data-action="clear-filter">清除域筛选</button>' : ''
-		}</div>`
+		'<div class="pd-notice">' +
+		shown
+			.map(([label, n, id]) => `<button class="pd-notice-item${ui.focus === id ? ' pd-on' : ''}" data-action="focus" data-focus="${id}" title="查看${label}的工作">⚠ ${label}${count(n)}</button>`)
+			.join('') +
+		'</div>'
 	);
 }
 
-/** 可折叠卡：点标题收起/展开；title 已含计数徽标。 */
-const foldCard = (folded: boolean, id: string, title: string, sub: string, body: string) =>
-	`<section class="pd-card pd-foldable${folded ? ' pd-folded' : ''}">` +
-	`<button class="pd-card-title pd-fold-toggle" data-action="fold" data-fold="${id}" title="收起或展开"><span class="pd-fold-caret${folded ? '' : ' pd-open'}">▸</span>${title}</button>` +
-	(sub ? `<div class="pd-card-sub">${sub}</div>` : '') +
-	`<div class="pd-card-body">${body}</div>` +
-	'</section>';
+/** 关注子列表（0.8.0）：提醒线点击后主区显示对应子集，带搜索与返回。 */
+function focusHtml(sc: Computed, ui: UiState): string {
+	const defs = {
+		due: { title: '待回顾', sub: '回顾日 ≤ 今天且未完成，按优先级排' },
+		stale: { title: '静默预警', sub: `进行中且连续 ${sc.opts.staleDays} 天没有动静` },
+		gap: { title: '待补 #Archive', sub: 'status 为完成，但还没打 #Archive（已消化标记）' },
+	} as const;
+	const d = defs[ui.focus!];
+	const match = (w: Work) => !ui.q || w.title.toLowerCase().includes(ui.q.toLowerCase());
+	const list = d.title === '待回顾' ? sc.due.filter(match) : d.title === '静默预警' ? sc.stale.filter(match) : sc.unarchived.filter(match);
+	return (
+		card(
+			`${d.title}${count(list.length)}`,
+			`${d.sub}；点标题看详情`,
+			`<div class="pd-list-tools"><input type="search" class="pd-search" placeholder="按标题筛选…" value="${escapeHtml(ui.q)}"></div>` +
+				(list.length ? `<div class="pd-list"><div class="pd-rows">${list.map(w => rowHtml(w, sc)).join('')}</div></div>` : empty('没有匹配的工作', '', '<button class="pd-link" data-action="clear-search">清除搜索</button>')),
+		) + '<div class="pd-focus-foot"><button class="pd-link" data-action="clear-focus">← 返回工作列表</button></div>'
+	);
+}
 
 function dashboardHtml(
 	sc: Computed,
 	ui: UiState,
-	folded: ReadonlySet<string>,
 	foldedGroups: ReadonlySet<string>,
 	sortMode: SortMode,
 	tfolded?: ReadonlySet<string>,
 ): string {
-	const today = sc.opts.today;
-	const match = (w: Work) => !ui.q || w.title.toLowerCase().includes(ui.q.toLowerCase());
-	const due = sc.due.filter(match);
-	const stale = sc.stale.filter(match);
-	const gap = sc.unarchived.filter(match);
-	// 有数字的卡在上，空卡垫到工作列表后面只显示标题（操作说明见库内《ProgressDeck使用说明》）
-	const defs = [
-		{
-			id: 'due',
-			n: due.length,
-			title: `待回顾${count(due.length)}`,
-			sub: '回顾日 ≤ 今天且未完成，按优先级排',
-			body: () =>
-				`<table class="pd-tbl"><thead><tr><th>工作</th><th>优先级</th><th>状态</th><th>回顾</th><th>下一步</th></tr></thead><tbody>${due
-					.map(w =>
-						`<tr draggable="true" data-action="open" data-path="${escapeHtml(w.path)}"><td class="pd-t">${escapeHtml(w.title)}</td><td><span class="pd-pri pd-p-${priorityKey(w.priority)}">${w.priority}</span></td><td>${w.status}</td>` +
-						`<td class="${dueIn(w, today)! < 0 ? 'pd-over' : ''}">${reviewText(w, today)}</td><td class="pd-muted">${escapeHtml(w.next) || '—'}</td></tr>`,
-					)
-					.join('')}</tbody></table>`,
-		},
-		{
-			id: 'stale',
-			n: stale.length,
-			title: `静默预警${count(stale.length)}`,
-			sub: `进行中且连续 ${sc.opts.staleDays} 天没有动静`,
-			body: () => listHtml(stale, false, ui, sc),
-		},
-		{
-			id: 'gap',
-			n: gap.length,
-			title: `待补 #Archive${count(gap.length)}`,
-			sub: 'status 为完成，但还没打 #Archive（已消化标记）',
-			body: () => listHtml(gap, false, ui, sc),
-		},
-	];
-	const top = defs
-		.filter(d => d.n > 0)
-		.map(d => foldCard(folded.has(d.id), d.id, d.title, d.sub, d.body()))
-		.join('');
-	const bottom = defs
-		.filter(d => d.n === 0)
-		.map(d => `<section class="pd-card pd-zero"><div class="pd-card-title">${d.title}</div></section>`)
-		.join('');
-	return kpiHtml(sc, ui) + top + `<div class="pd-list-slot">${listSectionFor(sc, ui, foldedGroups, sortMode, tfolded)}</div>` + bottom;
+	// 顶部仪表盘卡已去掉（0.8.0）：只剩提醒线 + 工作列表；关注子列表由提醒线切入
+	if (ui.focus) return focusHtml(sc, ui);
+	return noticeHtml(sc, ui) + `<div class="pd-list-slot">${listSectionFor(sc, ui, foldedGroups, sortMode, tfolded)}</div>`;
 }
 
 /* ---------- 状态页 ---------- */
@@ -564,7 +586,6 @@ export function contentHtml(
 	g: Computed,
 	sc: Computed,
 	ui: UiState,
-	folded: ReadonlySet<string> = new Set<string>(),
 	foldedGroups: ReadonlySet<string> = new Set<string>(),
 	sortMode: SortMode = 'default',
 	tfolded?: ReadonlySet<string>,
@@ -581,5 +602,5 @@ export function contentHtml(
 			? statusHtml(s.name, sc, ui, foldedGroups, sortMode, tfolded)
 			: empty('没有这个状态', '', '<button class="pd-link" data-action="tab">回仪表盘</button>');
 	}
-	return dashboardHtml(sc, ui, folded, foldedGroups, sortMode, tfolded);
+	return dashboardHtml(sc, ui, foldedGroups, sortMode, tfolded);
 }

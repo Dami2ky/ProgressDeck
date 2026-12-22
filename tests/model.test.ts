@@ -23,6 +23,7 @@ import {
 	pickActiveFeishu,
 	runChecks,
 	silentDays,
+	workAssistants,
 	Work,
 } from '../src/model';
 import type { FeishuSession } from '../src/feishuReader';
@@ -454,4 +455,79 @@ test('buildTree：子域分支按名称序——拉丁在前字母序、中文�
 	const deep = [work({ path: 'x.md', domain: 'T/足球' }), work({ path: 'y.md', domain: 'T/华科' }), work({ path: 'z.md', domain: 'T/B/A' })];
 	const t2 = buildTree([], ['T'], deep).find(n => n.name === 'T')!;
 	assert.deepEqual(t2.children.map(n => n.name), ['B', '华科', '足球']);
+});
+
+test('groupInnerSort：子域之间按子域内最高优先级排，同档按名称拼音兜底（0.8.0）', () => {
+	const mk = (path: string, domain: string | null, priority: '高' | '中' | '低' = '中'): Work => ({
+		...work({ path, title: path, domain, priority }),
+	});
+	// 「足球」有高优先级工作、「华科」全是中：足球组提到前面（0.7.4 的拼音序 华科<足球 被优先级推翻）
+	const items = [
+		mk('华科甲.md', '家庭日常/华科'),
+		mk('足球甲.md', '家庭日常/足球'),
+		mk('足球高.md', '家庭日常/足球', '高'),
+	];
+	const out = groupInnerSort(items, '家庭日常');
+	// 足球桶提到前面；桶内仍树形标题序（高 < 甲）
+	assert.deepEqual(out.map(w => w.path), ['足球高.md', '足球甲.md', '华科甲.md']);
+	// 同档（都含高）退回名称拼音序（华科 H < 足球 Z）
+	const tied = [
+		mk('足球高.md', '家庭日常/足球', '高'),
+		mk('华科高.md', '家庭日常/华科', '高'),
+	];
+	assert.deepEqual(groupInnerSort(tied, '家庭日常').map(w => w.path), ['华科高.md', '足球高.md']);
+});
+
+test('workAssistants：锚能 reach 的工作收进助手集合，并集去重，无助手会话不参与（0.8.0）', () => {
+	// 父工作挂上子文档，sessionReach 的「锚在子文档 → 父也挂到」才有数据可用
+	const w = work({ path: '父.md', children: [{ path: '子.md', title: '子.md', mtime: at(1) }] });
+	const child = work({ path: '子.md', parentPath: '父.md' });
+	const fs = (name: string, assistant: string, anchorPath: string | null): FeishuSession => ({
+		name,
+		assistant,
+		status: '活跃',
+		anchorPath,
+		sessionId: `sid-${name}`,
+		goal: '',
+		device: '',
+	});
+	const rows = [
+		fs('本锚', 'ZCode', '父.md'),
+		fs('子锚', 'WorkBuddy', '子.md'), // 锚在子文档：sessionReach 让父工作也挂到
+		fs('重复', 'ZCode', '父.md'), // 同助手第二次出现：去重
+		fs('没填助手', '', '父.md'), // 未填助手的台账行：不参与
+		fs('没登记锚', 'Hermes', null), // 纯手工行无锚：reach 不到
+	];
+	assert.deepEqual(workAssistants(w, rows), ['ZCode', 'WorkBuddy']);
+	// 子工作：命中自己的锚（WorkBuddy）+ 父的锚沿层继承（ZCode，0.6.9 会话沿层继承口径）
+	assert.deepEqual(workAssistants(child, rows), ['ZCode', 'WorkBuddy']);
+});
+
+test('compute：byAssistant 并集分组 + 无会话组（0.8.0）', () => {
+	const fs = (assistant: string, anchorPath: string): FeishuSession => ({
+		name: assistant,
+		assistant,
+		status: '活跃',
+		anchorPath,
+		sessionId: `sid-${assistant}`,
+		goal: '',
+		device: '',
+	});
+	const ws = [
+		work({ path: 'a.md' }), // ZCode + WorkBuddy 都挂 → 两个组都有
+		work({ path: 'b.md' }), // 只有 ZCode
+		work({ path: 'c.md' }), // 没有会话 → 无会话组
+	];
+	const c = compute(ws, {
+		today,
+		rootTags: [],
+		domainPaths: [],
+		feishuSessions: [fs('ZCode', 'a.md'), fs('ZCode', 'b.md'), fs('WorkBuddy', 'a.md')],
+		remindAt: 6,
+		hardCap: 8,
+		staleDays: 14,
+	});
+	assert.deepEqual([...c.byAssistant.get('ZCode')!.map(w => w.path)], ['a.md', 'b.md']);
+	assert.deepEqual([...c.byAssistant.get('WorkBuddy')!.map(w => w.path)], ['a.md']);
+	assert.deepEqual(c.noneAssistant.map(w => w.path), ['c.md']);
 });
