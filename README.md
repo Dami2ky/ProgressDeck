@@ -14,10 +14,11 @@ Write a `status` property on a note with one of the five stages: 计划 (plan) /
 
 ## Features
 
-- **Dashboard** — KPI cards per status, three follow-up cards (due reviews / stale warnings / missing #Archive) that reorder by count, work list grouped by domain, search, and a consistency check line at the bottom
+- **Work list** — grouped by domain (tree-shaped: a parent work is followed by its children), search, and a consistency check line at the bottom. A one-line notice surfaces due reviews / stale warnings / missing #Archive and opens the matching sub-list
 - **Domain tree** — nested domain paths grow automatically from your works; file works by drag & drop (with undo), create sub-domains (two entries), rename a branch with batch rewrite
+- **Two classifications** — switch the left pane between *by domain* and *by assistant*. In assistant mode a rail of assistants (taken from the ledger's 「助手」 column) narrows the domain tree to the domains that assistant touches. Union semantics: a work with sessions from several assistants appears under each of them; works with no session get their own 「无会话」 group
 - **In-place editing** — status / priority / domain dropdowns and next-step / review inputs on the detail page write straight back to the note properties
-- **Sorting, filtering, folding** — three sort modes, filter by domain tree or status tabs, collapsible cards and groups, responsive three-column → single-column layout
+- **Sorting, filtering, folding** — three sort modes (by domain / by name / by priority), filter by domain, assistant or status tab, collapsible groups and parent rows, responsive three-column → single-column layout
 - **Sessions (read-only)** — goal-guard sessions hang onto works via document anchors; a Feishu 「会话登记」 ledger can be attached through lark-cli. Both degrade gracefully: unavailable means hidden, nothing breaks
 - **Theme friendly** — only Obsidian theme variables, follows light/dark; container queries adapt to sidebars
 
@@ -34,7 +35,7 @@ Fill four fields in the plugin settings (lark-cli path / base token / table id /
 
 ```bash
 npm install
-npm test          # 41 unit tests
+npm test          # 60 unit tests
 npm run build     # type check + bundle
 npm run install:vault -- <vault path>   # build & copy into a vault
 ```
@@ -59,10 +60,11 @@ ProgressDeck 是一个 Obsidian 工作进展工作台插件，用来跟进**并�
 
 ### 功能
 
-- **仪表盘**：四个状态卡；待回顾 / 静默预警 / 待补 #Archive 三张跟进卡（有数字的排前面，空卡垫底）；工作列表按域分组、可搜索、按名称或域排序；底部口径自洽校验
+- **工作列表**：按域分组（树形，子跟父）、可搜索，三种排序（按域 / 按名称 / 按优先级）；底部口径自洽校验。顶部一行提醒线列出待回顾 / 静默预警 / 待补 #Archive，点击进入对应子列表
 - **域树**：多级域路径从工作文档自动生长；拖放归域（带撤销）、右键重命名（批量改前缀）、两个入口新建子域；「全部工作」不接受投放、拖到「未归域」= 清空
+- **两种分类**：左栏可在「按域」与「按助手」之间切换——按助手时最左多一列助手标签（取自台账「助手」列），域树收窄为该助手涉足的域；并集口径，一篇工作挂了几个助手的会话就出现在几个组里；没挂会话的工作单独成「无会话」组
 - **工作台内修改**：详情页状态下拉 / 优先级下拉 / 域下拉 / 下一步输入 / 回顾日期（带清除），约 1 秒写回文档属性
-- **三个跟进信号**：勾选率（正文 `- [ ]`）、最近动静（修改时间 → 静默 N 天）、下一步 + 下次回顾（`review` 到期进待回顾表）；`status: 完成` 却没打 `#Archive` 会进「待补」提醒
+- **三个跟进信号**：勾选率（正文 `- [ ]`）、最近动静（修改时间 → 静默 N 天）、下一步 + 下次回顾（`review` 到期进提醒线的「待回顾」子列表）；`status: 完成` 却没打 `#Archive` 会进「待补」提醒
 - **会话（只读）**：goal-guard 会话按锚定文档挂接；飞书「会话登记」台账按「锚定文档」字段经 lark-cli 挂接（user 优先 bot 兜底、10 分钟缓存）。两源都不可用时自动隐藏，工作台照常
 - **布局**：只用 Obsidian 主题变量（深浅色跟随）；三栏 → 单栏自适应，塞进侧边栏也能用
 
@@ -79,7 +81,7 @@ ProgressDeck 是一个 Obsidian 工作进展工作台插件，用来跟进**并�
 
 ```bash
 npm install
-npm test          # 41 项单元测试
+npm test          # 60 项单元测试
 npm run build     # 类型检查 + 打包
 npm run install:vault -- <库路径>   # 构建并装进某个库
 ```

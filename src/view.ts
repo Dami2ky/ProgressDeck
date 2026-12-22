@@ -239,7 +239,8 @@ export class ProgressDeckView extends ItemView {
 		const path = hit.dataset.path;
 		switch (hit.dataset.action) {
 			case 'tab':
-				this.go({ view: 'dashboard', status: null, work: null });
+				// 回工作列表首页：同时退出关注子列表（0.8.1 修 0.8.0 漏清 focus——关注视图下点这个页签没反应）
+				this.go({ view: 'dashboard', status: null, work: null, focus: null });
 				break;
 			case 'status':
 				this.go({ view: 'status', status: hit.dataset.status ?? null, work: null });
