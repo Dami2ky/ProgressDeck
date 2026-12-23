@@ -55,6 +55,16 @@ test('parseRecordList：锚定文档一列认旧名「落档文档」——表�
 	assert.equal(r.sessions[0].anchorPath, 'docs/工作说明.md');
 });
 
+test('parseRecordList：认现名「OB锚定文档」（2026-12-23 表内改名）', () => {
+	const r = parseRecordList(pack(['对话名称', '助手', 'OB锚定文档', 'session ID'], [['植物养护技术', ['ZCode'], LINK, 'sess_1']]));
+	assert.equal(r.sessions[0].anchorPath, 'docs/工作说明.md');
+});
+
+test('parseRecordList：历次改名的列都不在时，含「锚定文档」的变体名也认（防下次改名断锚）', () => {
+	const r = parseRecordList(pack(['对话名称', '会话锚定文档'], [['甲', LINK]]));
+	assert.equal(r.sessions[0].anchorPath, 'docs/工作说明.md');
+});
+
 test('parseRecordList：新旧两列都在时取「锚定文档」', () => {
 	const other = '[docs/另一篇.md](obsidian://open?vault=TestVault&file=docs%2F%E5%8F%A6%E4%B8%80%E7%AF%87.md)';
 	const r = parseRecordList(pack(['对话名称', '落档文档', '锚定文档'], [['甲', other, LINK]]));

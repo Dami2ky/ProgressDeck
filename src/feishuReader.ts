@@ -74,7 +74,9 @@ export interface RecordListResult {
 /**
  * 解析 +record-list --format json 的输出。
  * 各列按返回的 data.fields（列名）定位——lark-cli 对不存在的字段名不报错、只是跳过（进 ignored_fields），
- * 按列序解析会在表里字段改名时静默错位。锚定文档一列：有「锚定文档」用它，没有再认旧名「落档文档」。
+ * 按列序解析会在表里字段改名时静默错位。锚定文档一列的列名历史：「落档文档」→「锚定文档」→「OB锚定文档」
+ * （2026-12-23 表内现名）——按精确名三级匹配，都不中再按「含锚定文档/落档文档」兜底，
+ * 避免每次改名都让全部锚解析为空、所有会话挂接消失（0.8.2 期间实测）。
  * 单选/多选字段返回的是数组，取第一个；链接单元格取 obsidian:// 的 file 参数。
  * 输出里没有 fields 时退回固定的投影列序：对话名称 / 助手 / 状态 / 锚定文档 / session ID / 管的口（主题归属）。
  */
@@ -96,8 +98,15 @@ export function parseRecordList(jsonText: string): RecordListResult {
 	const iName = names.length ? col('对话名称') : 0;
 	const iAssistant = names.length ? col('助手') : 1;
 	const iStatus = names.length ? col('状态') : 2;
-	const iAnchorNew = names.length ? col('锚定文档') : 3;
-	const iAnchor = iAnchorNew >= 0 ? iAnchorNew : names.length ? col('落档文档') : -1;
+	const iAnchor = names.length
+		? (() => {
+				const exact = col('锚定文档', 'OB锚定文档');
+				if (exact >= 0) return exact;
+				const old = col('落档文档');
+				if (old >= 0) return old;
+				return names.findIndex(n => n.includes('锚定文档') || n.includes('落档文档'));
+			})()
+		: 3;
 	const iSid = names.length ? col('session ID') : 4;
 	const iGoal = names.length ? col('管的口（主题归属）', '管的口') : 5;
 	const iDevice = names.length ? col('设备') : -1;
@@ -148,9 +157,11 @@ function runOnce(cp: ChildProcess, cfg: FeishuConfig, identity: 'user' | 'bot'):
 			'助手',
 			'--field-id',
 			'状态',
-			// 锚定文档一列新旧两个名字都请求：表里只会存在一个，lark-cli 会忽略不存在的那个
+			// 锚定文档一列历次改名的名字都请求：表里只会存在一个，lark-cli 会忽略不存在的那些
 			'--field-id',
 			'锚定文档',
+			'--field-id',
+			'OB锚定文档',
 			'--field-id',
 			'落档文档',
 			'--field-id',
