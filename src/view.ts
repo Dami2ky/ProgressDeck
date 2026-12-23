@@ -18,7 +18,7 @@ import {
 	Snapshot,
 	StatusName,
 } from './model';
-import { initialUi, UiState } from './templates';
+import { ALL_ASSISTANTS, initialUi, UiState } from './templates';
 import * as T from './templates';
 
 export interface ViewHost {
@@ -89,6 +89,7 @@ export class ProgressDeckView extends ItemView {
 			'</header>' +
 			'<div class="pd-layout">' +
 			'<aside class="pd-sidebar pd-side-slot"></aside>' +
+			'<button class="pd-side-rail" data-action="expandSide" type="button"></button>' +
 			'<main class="pd-content"></main>' +
 			'</div>' +
 			'<footer class="pd-checkline"></footer>';
@@ -152,8 +153,18 @@ export class ProgressDeckView extends ItemView {
 		const side = T.sideHtml(g, this.ui);
 		this.html('.pd-side-slot', side);
 		root.classList.toggle('pd-noside', !side);
-		// 智能体页左栏只有一层（无分级），收窄约 1/3；主题域左栏保持原宽
-		root.classList.toggle('pd-side-narrow', this.ui.tab === 'assistant' && !!side);
+		// 智能体页左栏只有一层（无分级），收窄（0.9.2：164px，完整显示 DeepSeekHarness）；主题域左栏保持原宽
+		const tab = this.ui.tab;
+		const collapsed = !!side && (tab === 'domain' ? this.ui.domainCollapsed : tab === 'assistant' ? this.ui.assistantCollapsed : false);
+		root.classList.toggle('pd-side-narrow', tab === 'assistant' && !!side && !collapsed);
+		root.classList.toggle('pd-side-collapsed', collapsed);
+		// 左栏收起后的窄提示条：竖排写明当前页（主题域 / 智能体），整条可点恢复左栏
+		const rail = root.querySelector('.pd-side-rail') as HTMLElement | null;
+		if (rail) {
+			const label = tab === 'domain' ? '主题域' : '智能体';
+			rail.innerHTML = collapsed ? `<span class="pd-rail-ico">›</span><span class="pd-rail-label">${label}</span>` : '';
+			rail.title = collapsed ? `展开${label}左栏` : '';
+		}
 		// 重绘保护：重写 innerHTML 前记住聚焦的输入控件，重写后把焦点与光标位置还回去（0.9.1）
 		const restore = this.captureFocus(content);
 		content.innerHTML = T.contentHtml(g, this.ui);
@@ -252,11 +263,15 @@ export class ProgressDeckView extends ItemView {
 			case 'tab': {
 				const tab = (hit.dataset.tab as UiState['tab']) ?? 'focus';
 				const g = this.global;
-				const first =
-					tab === 'assistant' && g
-						? assistantNames(g.works, g.feishuSessions ?? [], this.ui.showClosed)[0] ?? null
+				// 智能体页：保留仍有效的选中项（含「全部智能体」），否则落到第一个助手（0.9.2）
+				const names = tab === 'assistant' && g ? assistantNames(g.works, g.feishuSessions ?? [], this.ui.showClosed) : [];
+				const keep =
+					tab === 'assistant'
+						? this.ui.assistant && (this.ui.assistant === ALL_ASSISTANTS || names.includes(this.ui.assistant))
+							? this.ui.assistant
+							: names[0] ?? null
 						: this.ui.assistant;
-				this.go({ tab, work: null, assistant: first });
+				this.go({ tab, work: null, assistant: keep });
 				break;
 			}
 			case 'scope':
@@ -277,11 +292,25 @@ export class ProgressDeckView extends ItemView {
 				break;
 			case 'assistant':
 				this.ui.assistant = hit.dataset.assistant ?? null;
+				this.ui.assistantCollapsed = false;
+				this.render(true);
+				break;
+			case 'assistantAll':
+				// 点「全部智能体」→ 主区列全部（按智能体分组），左栏收起为窄提示条（0.9.2）
+				this.ui.assistant = ALL_ASSISTANTS;
+				this.ui.assistantCollapsed = true;
+				this.ui.work = null;
+				this.render(true);
+				break;
+			case 'expandSide':
+				if (this.ui.tab === 'domain') this.ui.domainCollapsed = false;
+				if (this.ui.tab === 'assistant') this.ui.assistantCollapsed = false;
 				this.render(true);
 				break;
 			case 'node': {
 				if (!path) break;
 				this.ui.domain = path;
+				this.ui.domainCollapsed = path === 'ALL'; // 点「全部工作」→ 左栏收起为窄提示条（0.9.2）
 				this.ui.work = null;
 				this.render(true);
 				break;

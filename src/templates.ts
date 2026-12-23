@@ -30,6 +30,8 @@ const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"
 export const escapeHtml = (value: unknown): string => String(value ?? '').replace(/[&<>"']/g, c => ESC[c]);
 
 export const ALL = 'NONE';
+/** 智能体页「全部智能体」的选中值：主区按智能体分组列出所有已归属工作（0.9.2）。 */
+export const ALL_ASSISTANTS = '__all__';
 
 export type Tab = 'focus' | 'domain' | 'assistant';
 
@@ -43,8 +45,12 @@ export interface UiState {
 	sort: 'name' | 'priority';
 	/** 主题域页选中的域路径；ALL = 全部工作 */
 	domain: string;
-	/** 智能体页选中的智能体（台账「助手」值）；null = 尚未选择 */
+	/** 智能体页选中的智能体（台账「助手」值）；null = 尚未选择；ALL_ASSISTANTS = 全部智能体 */
 	assistant: string | null;
+	/** 主题域页：点「全部工作」后左栏收起为窄提示条（0.9.2） */
+	domainCollapsed: boolean;
+	/** 智能体页：点「全部智能体」后左栏收起为窄提示条（0.9.2） */
+	assistantCollapsed: boolean;
 	/** 正在看的工作路径（详情页） */
 	work: string | null;
 	/** 聚焦树里收起的工作路径 */
@@ -60,6 +66,8 @@ export const initialUi = (): UiState => ({
 	sort: 'name',
 	domain: 'ALL',
 	assistant: null,
+	domainCollapsed: false,
+	assistantCollapsed: false,
 	work: null,
 	collapsed: [],
 	q: '',
@@ -186,7 +194,12 @@ export function assistantSidebarHtml(c: Computed, ui: UiState, selected: string 
 	const visible = filterVisible(c.works, ui.showClosed);
 	const names = assistantNames(c.works, feishu, ui.showClosed);
 	if (!names.length) return `<div class="pd-sidenote">${escapeHtml(ledgerSideNote(state))}</div>`;
+	const allCount = visible.filter(w => workAssistants(w, feishu).length > 0).length;
+	const allRow =
+		`<div class="pd-tnode${selected === ALL_ASSISTANTS ? ' active' : ''}" data-action="assistantAll">` +
+		`<span class="pd-tname" title="全部智能体（点此收起左栏）">全部智能体</span><span class="pd-cnt">${allCount}</span></div>`;
 	return (
+		allRow +
 		names
 			.map(a => {
 				const n = visible.filter(w => workAssistants(w, feishu).includes(a)).length;
@@ -350,11 +363,38 @@ function renderDomain(c: Computed, ui: UiState): string {
 
 const PROJECT_ORDER = ['个人助理', '个人学习研究', '公司管理', '资料整理', '技术/经验', '云电脑（项目）', '润辰项目协作', '管理', '无', 'None'];
 
+/** 全部智能体（0.9.2）：所有已归属工作按智能体分组，组头 = 设备 · 智能体。 */
+function renderAllAssistants(c: Computed, ui: UiState, feishu: FeishuSession[]): string {
+	const visible = filterVisible(c.works, ui.showClosed);
+	const q = ui.q.trim().toLowerCase();
+	const list = visible.filter(w => workAssistants(w, feishu).length > 0).filter(w => !q || w.title.toLowerCase().includes(q));
+	const names = assistantNames(c.works, feishu, ui.showClosed);
+	const groups = names
+		.map(name => ({ name, items: list.filter(w => workAssistants(w, feishu).includes(name)) }))
+		.filter(g => g.items.length)
+		.map(g =>
+			groupHtml(`${assistantDevices(g.name, feishu)} · ${g.name}`, sortWorks(g.items, ui.sort), c, { showDomain: true }),
+		)
+		.join('');
+	return (
+		'<div class="pd-page">' +
+		`<div class="pd-phead"><div><h1>全部智能体</h1>` +
+		`<div class="pd-sub">${ui.q.trim() ? `搜索「${escapeHtml(ui.q.trim())}」` : `${ui.showClosed ? '全部关联工作' : '未结项关联工作'} ${list.length} 项`} · 按智能体分组</div></div>` +
+		`<div class="pd-controls">${sortHtml(ui)}${toggleHtml(ui)}</div></div>` +
+		(groups ||
+			(ui.q.trim()
+				? empty(`没有标题包含「${escapeHtml(ui.q.trim())}」的工作`)
+				: empty('还没有挂到任何智能体下的工作', '按台账锚定文档口径，当前没有工作归属任何智能体。'))) +
+		'</div>'
+	);
+}
+
 function renderAssistant(c: Computed, ui: UiState, selected: string | null): string {
 	const feishu: FeishuSession[] = c.feishuSessions ?? [];
 	const state: LedgerState = c.ledgerState ?? 'ready';
 	// 台账非 ready（未配置 / 读取中 / 读取失败）且拿不到会话：主区按三态给出可操作提示
 	if (state !== 'ready' && !feishu.length) return '<div class="pd-page">' + ledgerEmptyHtml(state) + '</div>';
+	if (selected === ALL_ASSISTANTS) return renderAllAssistants(c, ui, feishu);
 	if (!selected) return '<div class="pd-page">' + empty('暂无智能体', '台账里还没有带「助手」的登记行。') + '</div>';
 	const visible = filterVisible(c.works, ui.showClosed);
 	const q = ui.q.trim().toLowerCase();

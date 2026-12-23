@@ -17,7 +17,7 @@ import {
 import type { FeishuSession } from '../src/feishuReader';
 import { parseRecordList } from '../src/feishuReader';
 import { toggleChecklistInText } from '../src/vaultReader';
-import { contentHtml, initialUi, sideHtml, UiState } from '../src/templates';
+import { ALL_ASSISTANTS, contentHtml, initialUi, sideHtml, UiState } from '../src/templates';
 
 const mk = (path: string, extra: Partial<Work> = {}): Work => ({
 	path,
@@ -236,4 +236,50 @@ test('详情页：撤掉「存档」卡，任务清单 / 关联会话 / 相关�
 		assert.ok(html.includes(`<div class="pd-card"><div class="pd-card-title"><span>${title}</span>`));
 	}
 	assert.ok(html.includes('min="2000-01-01"') && html.includes('max="2100-12-31"'));
+});
+
+
+/* ---------- 0.9.2 ---------- */
+
+test('智能体页左栏：「全部智能体」行在首位，计数为已归属工作的去重数；选中时高亮（0.9.2）', () => {
+	const w1 = mk('docs/a.md', { domain: 'X' });
+	const w2 = mk('docs/b.md', { domain: 'X' }); // 同时挂两个助手，计数只算一次
+	const w3 = mk('docs/c.md'); // 没挂助手，不计入
+	const rows = [
+		fs({ assistant: 'WorkBuddy', anchorPath: 'docs/a.md', device: 'MBP14', project: '个人助理' }),
+		fs({ assistant: 'ZCode', anchorPath: 'docs/a.md', device: 'MBP14', project: '公司管理' }),
+		fs({ assistant: 'ZCode', anchorPath: 'docs/b.md', device: 'MBP14', project: '公司管理' }),
+	];
+	const c = comp([w1, w2, w3], rows, 'ready');
+	const ui: UiState = { ...initialUi(), tab: 'assistant', assistant: ALL_ASSISTANTS };
+	const side = sideHtml(c, ui);
+	const allIdx = side.indexOf('data-action="assistantAll"');
+	assert.ok(allIdx >= 0 && allIdx < side.indexOf('data-action="assistant"'));
+	assert.ok(side.includes('<span class="pd-tname" title="全部智能体（点此收起左栏）">全部智能体</span><span class="pd-cnt">2</span>'));
+	assert.ok(side.includes('pd-tnode active" data-action="assistantAll"'));
+	// 未选中时不高亮
+	const side2 = sideHtml(c, { ...ui, assistant: 'WorkBuddy' });
+	assert.ok(!side2.includes('active" data-action="assistantAll"'));
+});
+
+test('全部智能体视图：按智能体分组（组头 设备 · 智能体），行内带所属域（0.9.2）', () => {
+	const w1 = mk('docs/a.md', { title: '甲', domain: 'X' });
+	const w2 = mk('docs/b.md', { title: '乙', domain: 'Y' });
+	const rows = [
+		fs({ assistant: 'WorkBuddy', anchorPath: 'docs/a.md', device: 'MBP14', project: '个人助理' }),
+		fs({ assistant: 'ZCode', anchorPath: 'docs/b.md', device: 'ECS', project: '公司管理' }),
+	];
+	const c = comp([w1, w2], rows, 'ready');
+	const html = contentHtml(c, { ...initialUi(), tab: 'assistant', assistant: ALL_ASSISTANTS });
+	assert.ok(html.includes('<h1>全部智能体</h1>'));
+	assert.ok(html.includes('<div class="pd-dhead"><span>MBP14 · WorkBuddy</span>'));
+	assert.ok(html.includes('<div class="pd-dhead"><span>ECS · ZCode</span>'));
+	assert.ok(html.includes('pd-row-domain">X</span>'));
+	assert.ok(html.includes('未结项关联工作 2 项'));
+});
+
+test('左栏收起状态默认展开；收起只影响对应页签的字段（0.9.2）', () => {
+	const ui = initialUi();
+	assert.equal(ui.domainCollapsed, false);
+	assert.equal(ui.assistantCollapsed, false);
 });
