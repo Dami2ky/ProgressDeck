@@ -69,7 +69,13 @@
 	background: var(--pd-surface); color: var(--pd-text); font-weight: 600;
 	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
 }
-.pd-actions { margin-left: auto; display: flex; align-items: center; gap: 2px; }
+.pd-actions { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.pd-search {
+	width: 168px; height: 30px; padding: 0 10px; border-radius: 8px; font-size: 13px;
+	background: var(--pd-surface-2); border: 1px solid var(--pd-border); color: var(--pd-text);
+}
+.pd-search::placeholder { color: var(--pd-faint); }
+.pd-search:focus { outline: none; border-color: var(--pd-accent); background: var(--pd-surface); }
 .pd-ghost { padding: 5px 10px; border-radius: 7px; font-size: 13px; color: var(--pd-muted); transition: 0.12s; }
 .pd-ghost:hover { background: var(--pd-surface-3); color: var(--pd-text); }
 

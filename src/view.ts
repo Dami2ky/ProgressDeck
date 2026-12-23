@@ -69,6 +69,7 @@ export class ProgressDeckView extends ItemView {
 			'<div class="pd-brand"><span class="pd-mark"></span><span class="pd-bname">ProgressDeck</span></div>' +
 			'<nav class="pd-tabs"></nav>' +
 			'<div class="pd-actions">' +
+			'<input type="search" class="pd-search" placeholder="按标题筛选…" aria-label="按标题筛选工作">' +
 			'<button class="pd-ghost" data-action="refresh" title="立即重读库内文档与外部会话源（goal-guard / 飞书台账）">刷新</button>' +
 			'<button class="pd-ghost" data-action="settings" title="打开 ProgressDeck 设置">设置</button>' +
 			'</div>' +
@@ -79,6 +80,8 @@ export class ProgressDeckView extends ItemView {
 			'</div>' +
 			'<footer class="pd-checkline"></footer>';
 		this.registerDomEvent(this.rootEl, 'click', this.onClick);
+		this.registerDomEvent(this.rootEl, 'input', this.onInput);
+		this.registerDomEvent(this.rootEl, 'compositionend', this.onCompositionEnd as EventListener);
 		this.registerDomEvent(this.rootEl, 'change', this.onChange);
 		this.registerDomEvent(this.rootEl, 'keydown', this.onKeydown);
 		this.registerDomEvent(this.rootEl, 'dragstart', this.onDragStart as EventListener);
@@ -246,6 +249,23 @@ export class ProgressDeckView extends ItemView {
 				break;
 		}
 	};
+
+	private onInput = (ev: Event): void => {
+		// 输入法组词中途不重画，避免打断拼音；上屏最终文本随 compositionend 送达（0.8.2 经验）
+		if ((ev as InputEvent).isComposing) return;
+		this.applySearch(ev);
+	};
+
+	private onCompositionEnd = (ev: Event): void => {
+		this.applySearch(ev);
+	};
+
+	private applySearch(ev: Event): void {
+		const input = ev.target as HTMLInputElement;
+		if (!input.hasClass('pd-search')) return;
+		this.ui.q = input.value.trim();
+		this.render(true);
+	}
 
 	private onChange = (ev: Event): void => {
 		const el = ev.target as HTMLInputElement | HTMLSelectElement;

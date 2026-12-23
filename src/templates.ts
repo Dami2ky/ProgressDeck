@@ -46,6 +46,8 @@ export interface UiState {
 	work: string | null;
 	/** 聚焦树里收起的工作路径 */
 	collapsed: string[];
+	/** 顶部搜索：按标题筛选（空 = 不筛选；跨页保留） */
+	q: string;
 }
 
 export const initialUi = (): UiState => ({
@@ -57,6 +59,7 @@ export const initialUi = (): UiState => ({
 	assistant: null,
 	work: null,
 	collapsed: [],
+	q: '',
 });
 
 /* ---------- 小工具 ---------- */
@@ -206,13 +209,25 @@ function focusNode(w: Work, c: Computed, sc: ReturnType<typeof focusScope>, ui: 
 
 function renderFocus(c: Computed, ui: UiState): string {
 	const sc = focusScope(c.works, ui.showClosed);
+	const q = ui.q.trim().toLowerCase();
+	const hit = (w: Work) => !q || w.title.toLowerCase().includes(q);
 	const scopeSeg =
 		'<div class="pd-seg">' +
 		`<button class="${ui.scope === 'high' ? 'active' : ''}" data-action="scope" data-scope="high">高优先级</button>` +
 		`<button class="${ui.scope === 'all' ? 'active' : ''}" data-action="scope" data-scope="all">全部未结项</button>` +
 		'</div>';
 	let body: string;
-	if (ui.scope === 'high') {
+	if (q) {
+		// 搜索态：跨过树折叠，直接平铺当前范围内标题命中的工作
+		const pool = ui.scope === 'high' ? c.works.filter(w => sc.included.has(pathKey(w.path))) : filterVisible(c.works, ui.showClosed);
+		const list = pool.filter(hit).sort(
+			(a, b) =>
+				(a.priority === '高' ? 0 : 1) - (b.priority === '高' ? 0 : 1) ||
+				prioRank(a.priority) - prioRank(b.priority) ||
+				byNameZh(a.title, b.title),
+		);
+		body = list.length ? list.map(w => rowHtml(w, c)).join('') : empty(`没有标题包含「${escapeHtml(ui.q.trim())}」的工作`);
+	} else if (ui.scope === 'high') {
 		const roots = [...sc.roots].sort(
 			(a, b) =>
 				(a.priority === '高' ? 0 : 1) - (b.priority === '高' ? 0 : 1) ||
@@ -234,9 +249,11 @@ function renderFocus(c: Computed, ui: UiState): string {
 	return (
 		'<div class="pd-page">' +
 		`<div class="pd-phead"><div><h1>聚焦工作</h1><div class="pd-sub">${
-			ui.scope === 'high'
-				? `高优先级 ${sc.highs.length} 项 · 带入父工作 ${sc.ancestors.length} 项`
-				: `${ui.showClosed ? '全部工作' : '全部未结项'} ${filterVisible(c.works, ui.showClosed).length} 项`
+			ui.q.trim()
+				? `搜索「${escapeHtml(ui.q.trim())}」`
+				: ui.scope === 'high'
+					? `高优先级 ${sc.highs.length} 项 · 带入父工作 ${sc.ancestors.length} 项`
+					: `${ui.showClosed ? '全部工作' : '全部未结项'} ${filterVisible(c.works, ui.showClosed).length} 项`
 		}</div></div><div class="pd-controls">${scopeSeg}${toggleHtml(ui)}</div></div>` +
 		body +
 		'</div>'
@@ -254,7 +271,8 @@ function renderDomain(c: Computed, ui: UiState): string {
 		const t = ui.domain.toLowerCase();
 		return d === t || d.startsWith(t + '/');
 	};
-	const source = visible.filter(inScope);
+	const q = ui.q.trim().toLowerCase();
+	const source = visible.filter(inScope).filter(w => !q || w.title.toLowerCase().includes(q));
 	const title = ui.domain === 'ALL' ? '全部工作' : ui.domain === '__unfiled__' ? '未归域' : ui.domain.replace(/\//g, ' / ');
 	// 按准确域路径分组，组顺序跟域树先序（根清单序）一致
 	const order: string[] = [];
@@ -280,9 +298,9 @@ function renderDomain(c: Computed, ui: UiState): string {
 		.join('');
 	return (
 		'<div class="pd-page">' +
-		`<div class="pd-phead"><div><h1>${escapeHtml(title)}</h1><div class="pd-sub">${ui.showClosed ? '全部工作' : '未结项工作'} ${source.length} 项 · 按域分组</div></div>` +
+		`<div class="pd-phead"><div><h1>${escapeHtml(title)}</h1><div class="pd-sub">${ui.q.trim() ? `搜索「${escapeHtml(ui.q.trim())}」` : `${ui.showClosed ? '全部工作' : '未结项工作'} ${source.length} 项`} · 按域分组</div></div>` +
 		`<div class="pd-controls">${sortHtml(ui)}${toggleHtml(ui)}</div></div>` +
-		(groups || empty('这个范围内没有工作', ui.showClosed ? '换一个域看看。' : '默认隐藏了已完成 / 搁置；打开开关或换一个域。')) +
+		(groups || (ui.q.trim() ? empty(`没有标题包含「${escapeHtml(ui.q.trim())}」的工作`) : empty('这个范围内没有工作', ui.showClosed ? '换一个域看看。' : '默认隐藏了已完成 / 搁置；打开开关或换一个域。'))) +
 		'</div>'
 	);
 }
@@ -295,7 +313,8 @@ function renderAssistant(c: Computed, ui: UiState, selected: string | null): str
 	const feishu: FeishuSession[] = c.feishuSessions ?? [];
 	if (!selected) return '<div class="pd-page">' + empty('暂无智能体', '台账里还没有带「助手」的登记行。') + '</div>';
 	const visible = filterVisible(c.works, ui.showClosed);
-	const list = visible.filter(w => workAssistants(w, feishu).includes(selected));
+	const q = ui.q.trim().toLowerCase();
+	const list = visible.filter(w => workAssistants(w, feishu).includes(selected)).filter(w => !q || w.title.toLowerCase().includes(q));
 	const byProj = new Map<string, Work[]>();
 	for (const w of list) {
 		const p = workAssistantMeta(w, selected, feishu).project ?? '未登记';
@@ -312,9 +331,9 @@ function renderAssistant(c: Computed, ui: UiState, selected: string | null): str
 	return (
 		'<div class="pd-page">' +
 		`<div class="pd-phead"><div><h1>${escapeHtml(assistantDevices(selected, feishu))} · ${escapeHtml(selected)}</h1>` +
-		`<div class="pd-sub">${ui.showClosed ? '全部关联工作' : '未结项关联工作'} ${list.length} 项 · 按「智能体项目」分组</div></div>` +
+		`<div class="pd-sub">${ui.q.trim() ? `搜索「${escapeHtml(ui.q.trim())}」` : `${ui.showClosed ? '全部关联工作' : '未结项关联工作'} ${list.length} 项`} · 按「智能体项目」分组</div></div>` +
 		`<div class="pd-controls">${sortHtml(ui)}${toggleHtml(ui)}</div></div>` +
-		(groups || empty('这个智能体名下暂无工作', '按台账锚定文档口径，当前没有工作挂在它下面。')) +
+		(groups || (ui.q.trim() ? empty(`没有标题包含「${escapeHtml(ui.q.trim())}」的工作`) : empty('这个智能体名下暂无工作', '按台账锚定文档口径，当前没有工作挂在它下面。'))) +
 		'</div>'
 	);
 }
