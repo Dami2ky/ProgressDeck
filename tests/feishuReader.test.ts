@@ -14,6 +14,17 @@ test('pathFromObsidianUrl：file 参数已解码；非 obsidian 链接返回 nul
 	assert.equal(pathFromObsidianUrl('obsidian://open?vault=X'), null);
 });
 
+test('0.9.8：pathFromObsidianUrl 兼容 http(s)://obsidian:// 前缀（飞书链接单元格自动补的）', () => {
+	assert.equal(
+		pathFromObsidianUrl('http://obsidian://open?vault=VaultDamien&file=3.0.%E9%80%9A%E8%AF%86%2F%E8%B1%86%E5%8C%85%E5%B7%A5%E4%BD%9C%E4%BC%9A%E8%AF%9D.md'),
+		'3.0.通识/豆包工作会话.md',
+	);
+	assert.equal(pathFromObsidianUrl('https://obsidian://open?vault=X&file=docs%2Fa.md'), 'docs/a.md');
+	assert.equal(pathFromObsidianUrl('  http://obsidian://open?vault=X&file=docs%2Fa.md  '), 'docs/a.md');
+	assert.equal(pathFromObsidianUrl('http://example.com/x'), null);
+	assert.equal(pathFromObsidianUrl('http://obsidian://close?vault=X'), null);
+});
+
 test('parseMdLink：markdown 链接拆出文字与 URL', () => {
 	const m = parseMdLink('[docs/审批流台账.md](obsidian://open?vault=TestVault&file=docs%2F%E5%AE%A1%E6%89%B9%E6%B5%81%E5%8F%B0%E8%B4%A6.md)')!;
 	assert.equal(m.text, 'docs/审批流台账.md');

@@ -51,11 +51,16 @@ function pathMod(): PathMod | null {
 	}
 }
 
-/** obsidian://open?vault=…&file=… → file 参数（URLSearchParams 已解码）；其它 URL 返回 null。 */
+/**
+ * obsidian://open?vault=…&file=… → file 参数（URLSearchParams 已解码）；其它 URL 返回 null。
+ * 0.9.8：飞书链接单元格粘贴时可能把 obsidian:// 自动补成 http://obsidian://（实测台账 2 行）——
+ * 先剥掉 http(s):// 前缀再认，否则整行锚解析为 null、会话挂不到工作。
+ */
 export function pathFromObsidianUrl(url: string): string | null {
-	if (!url.startsWith('obsidian://open?')) return null;
+	const u = url.trim().replace(/^https?:\/\/(?=obsidian:\/\/)/i, '');
+	if (!u.startsWith('obsidian://open?')) return null;
 	try {
-		return new URL(url).searchParams.get('file');
+		return new URL(u).searchParams.get('file');
 	} catch {
 		return null;
 	}

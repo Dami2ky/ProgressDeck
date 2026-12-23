@@ -30,7 +30,7 @@ Write a `status` property on a note with one of the five stages: 计划 (plan) /
 
 ## The Feishu ledger (optional, read-only)
 
-Fill four fields in the plugin settings (lark-cli path / base token / table id / profile) and ProgressDeck reads your 「会话登记」 table via lark-cli: user identity first, bot fallback, results cached for 10 minutes. The table is expected to contain 对话名称 / 助手 / 状态 / OB锚定文档 (the anchor column naming the **local Obsidian note** a session hangs onto; previous field names 锚定文档 / 落档文档 are still accepted) / 智能体项目 (grouping key on the assistant page) / 设备 / session ID. The 「共享多端助手」 setting lists assistants whose devices share one dataset (default: 豆包工作); every other assistant is split per device into its own agent instance. Leave anything empty or remove lark-cli and the workbench simply hides the Feishu rows.
+Fill four fields in the plugin settings (lark-cli path / base token / table id / profile) and ProgressDeck reads your 「会话登记」 table via lark-cli: user identity first, bot fallback, results cached for 10 minutes. The table is expected to contain 对话名称 / 助手 / 状态 / OB锚定文档 (the anchor column naming the **local Obsidian note** a session hangs onto; previous field names 锚定文档 / 落档文档 are still accepted; an `obsidian://open?…` link pasted with a leading `http://` / `https://` is tolerated since 0.9.8) / 智能体项目 (grouping key on the assistant page) / 设备 / session ID. The 「共享多端助手」 setting lists assistants whose devices share one dataset (default: 豆包工作); every other assistant is split per device into its own agent instance. Leave anything empty or remove lark-cli and the workbench simply hides the Feishu rows.
 
 ## Development
 
@@ -77,7 +77,7 @@ ProgressDeck 是一个 Obsidian 工作进展工作台插件，用来跟进**并�
 
 ### 飞书台账（可选，只读）
 
-在设置页填四项（lark-cli 路径 / base token / table id / profile），ProgressDeck 会经 lark-cli 读取你的「会话登记」表：user 身份优先、失败退 bot，结果缓存 10 分钟。表内需含 对话名称 / 助手 / 状态 / OB锚定文档（指向**本地 Obsidian 文档**的锚列；历史列名「锚定文档」「落档文档」仍兼容）/ 智能体项目（智能体页分组键）/ 设备 / session ID 字段。「共享多端助手」设置列出多台设备共享一份数据的助手（默认 `豆包工作`），其余助手按设备拆成独立的智能体实例。任何一项留空或 lark-cli 不在，工作台只是隐藏飞书行，其余照常。
+在设置页填四项（lark-cli 路径 / base token / table id / profile），ProgressDeck 会经 lark-cli 读取你的「会话登记」表：user 身份优先、失败退 bot，结果缓存 10 分钟。表内需含 对话名称 / 助手 / 状态 / OB锚定文档（指向**本地 Obsidian 文档**的锚列；历史列名「锚定文档」「落档文档」仍兼容；0.9.8 起 `obsidian://open?…` 链接带 `http://` / `https://` 前缀也能认）/ 智能体项目（智能体页分组键）/ 设备 / session ID 字段。「共享多端助手」设置列出多台设备共享一份数据的助手（默认 `豆包工作`），其余助手按设备拆成独立的智能体实例。任何一项留空或 lark-cli 不在，工作台只是隐藏飞书行，其余照常。
 
 ### 开发
 
