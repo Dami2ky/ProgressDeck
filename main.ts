@@ -7,7 +7,7 @@ import { DEFAULT_SETTINGS, PriorityName, Settings, Snapshot, StatusName, pickAct
 import { readGuardSessionsHome } from './src/goalGuardReader';
 import { FeishuConfig, FeishuSession, readFeishuSessions } from './src/feishuReader';
 import { ProgressDeckSettingTab } from './src/settings';
-import { collectWorks, extractMeta, ReaderDeps } from './src/vaultReader';
+import { collectWorks, extractMeta, ReaderDeps, toggleChecklistInText } from './src/vaultReader';
 import { ProgressDeckView } from './src/view';
 
 export default class ProgressDeckPlugin extends Plugin {
@@ -145,7 +145,7 @@ export default class ProgressDeckPlugin extends Plugin {
 	 */
 	async patchWork(
 		path: string,
-		patch: Partial<{ status: StatusName; priority: PriorityName; next: string; review: string | null; domain: string | null; parent: string | null }>,
+		patch: Partial<{ status: StatusName; priority: PriorityName | null; next: string; review: string | null; domain: string | null; parent: string | null }>,
 	): Promise<void> {
 		const file = this.app.vault.getAbstractFileByPath(path);
 		if (!(file instanceof TFile)) {
@@ -155,7 +155,10 @@ export default class ProgressDeckPlugin extends Plugin {
 		const before = this.snapshot?.works.find(w => w.path === path) ?? null;
 		await this.app.fileManager.processFrontMatter(file, fm => {
 			if (patch.status !== undefined) fm.status = patch.status;
-			if (patch.priority !== undefined) fm.priority = patch.priority;
+			if (patch.priority !== undefined) {
+				if (patch.priority) fm.priority = patch.priority;
+				else delete fm.priority;
+			}
 			if (patch.next !== undefined) {
 				if (patch.next) fm.next = patch.next;
 				else delete fm.next;
@@ -176,6 +179,23 @@ export default class ProgressDeckPlugin extends Plugin {
 		if (patch.domain !== undefined && before && (before.domain ?? null) !== (patch.domain ?? null)) {
 			this.domainUndoNotice(path, before.domain ?? null, patch.domain ?? null);
 		}
+	}
+
+	/** 任务清单勾选写回（0.9.0）：把正文第 index 条 `- [ ]` / `- [x]` 翻转；越界提示，不改文件。 */
+	async toggleChecklist(path: string, index: number): Promise<void> {
+		const file = this.app.vault.getAbstractFileByPath(path);
+		if (!(file instanceof TFile)) {
+			new Notice('ProgressDeck：找不到这篇文档，可能已被改名或删除');
+			return;
+		}
+		const raw = await this.app.vault.read(file);
+		const next = toggleChecklistInText(raw, index);
+		if (next == null) {
+			new Notice('ProgressDeck：任务清单已变化，稍后会自动刷新');
+			this.scheduleRefresh(0);
+			return;
+		}
+		await this.app.vault.modify(file, next);
 	}
 
 	/** 新建子工作：在父工作同目录创建文档并立为工作（status/domain 继承父 + parent 双链），0.7.0。 */

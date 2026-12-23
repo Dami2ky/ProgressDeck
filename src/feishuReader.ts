@@ -28,6 +28,8 @@ export interface FeishuSession {
 	goal: string;
 	/** 设备（多选，多值用 / 连接）：会话卡行头标注来源设备 */
 	device: string;
+	/** 智能体项目（0.9.0 智能体页分组键；未填不赋值，保持旧对象形状兼容） */
+	project?: string;
 }
 
 type ChildProcess = typeof import('child_process');
@@ -110,6 +112,7 @@ export function parseRecordList(jsonText: string): RecordListResult {
 	const iSid = names.length ? col('session ID') : 4;
 	const iGoal = names.length ? col('管的口（主题归属）', '管的口') : 5;
 	const iDevice = names.length ? col('设备') : -1;
+	const iProject = names.length ? col('智能体项目', '项目') : -1;
 	const sessions: FeishuSession[] = [];
 	for (const row of rows) {
 		if (!Array.isArray(row)) continue;
@@ -129,7 +132,8 @@ export function parseRecordList(jsonText: string): RecordListResult {
 		const anchor = iAnchor >= 0 && typeof row[iAnchor] === 'string' ? parseMdLink(row[iAnchor]) : null;
 		const name = pick(iName);
 		if (!name) continue;
-		sessions.push({
+		const project = pick(iProject).trim();
+		const session: FeishuSession = {
 			name,
 			assistant: pick(iAssistant),
 			status: pick(iStatus),
@@ -137,7 +141,9 @@ export function parseRecordList(jsonText: string): RecordListResult {
 			sessionId: pick(iSid).trim(),
 			goal: pick(iGoal).trim(),
 			device: pickAll(iDevice).trim(),
-		});
+		};
+		if (project) session.project = project;
+		sessions.push(session);
 	}
 	return { ok: j.ok === true, identity, sessions };
 }
@@ -172,6 +178,9 @@ function runOnce(cp: ChildProcess, cfg: FeishuConfig, identity: 'user' | 'bot'):
 			// 设备：会话卡行头标注来源设备
 			'--field-id',
 			'设备',
+			// 智能体项目：0.9.0 智能体页按它分组
+			'--field-id',
+			'智能体项目',
 			'--format',
 			'json',
 			'--limit',

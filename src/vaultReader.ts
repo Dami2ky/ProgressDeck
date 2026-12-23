@@ -141,6 +141,48 @@ export function parseChecklist(content: string): CheckItem[] {
 }
 
 /**
+ * 把正文里第 index 条任务清单（与 parseChecklist 同序、同口径：不计 frontmatter 与代码块）勾选状态翻转，
+ * 返回改写后的全文；index 越界返回 null。只动那一行的 `[ ]` / `[x]`，其余字符原样保留（含 CRLF）。
+ */
+export function toggleChecklistInText(content: string, index: number): string | null {
+	if (index < 0) return null;
+	let fence: string | null = null;
+	let inFront = false;
+	let count = 0;
+	const lines = content.split('\n');
+	for (let i = 0; i < lines.length; i++) {
+		const raw = lines[i];
+		const line = raw.replace(/\r$/, '');
+		if (i === 0 && line.replace(/^\uFEFF/, '') === '---') {
+			inFront = true;
+			continue;
+		}
+		if (inFront) {
+			if (line === '---') inFront = false;
+			continue;
+		}
+		const fm = line.match(/^(```|~~~)/);
+		if (fm) {
+			if (!fence) fence = fm[1];
+			else if (line.startsWith(fence)) fence = null;
+			continue;
+		}
+		if (fence) continue;
+		const m = line.match(TASK);
+		if (!m) continue;
+		if (count === index) {
+			const at = line.indexOf(m[1] === ' ' ? '[ ]' : m[1] === 'x' ? '[x]' : '[X]');
+			const to = m[1] === ' ' ? '[x]' : '[ ]';
+			const newLine = line.slice(0, at) + to + line.slice(at + 3);
+			lines[i] = newLine + (raw.endsWith('\r') ? '\r' : '');
+			return lines.join('\n');
+		}
+		count++;
+	}
+	return null;
+}
+
+/**
  * 读出全部工作：status 取值在五档里的文档是主选题；
  * 任何文档只要 parent 指向一篇主选题，就是它的子文档。
  */
@@ -158,11 +200,13 @@ export async function collectWorks(deps: ReaderDeps): Promise<Work[]> {
 		if (!info || !isStatus(info.status)) continue;
 		const status = info.status.trim() as StatusName;
 		const priority = isPriority(info.priority) ? (info.priority.trim() as PriorityName) : DEFAULT_PRIORITY;
+		const prioritySet = isPriority(info.priority);
 		works.set(f.path, {
 			path: f.path,
 			title: f.basename,
 			status,
 			priority,
+			prioritySet,
 			domain: parseDomain(info.domain),
 			// #Archive 是消化维度：frontmatter 与正文行内都算，不分大小写
 			archived: info.tags.some(t => t.toLowerCase() === 'archive'),

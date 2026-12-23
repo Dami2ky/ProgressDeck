@@ -71,6 +71,8 @@ export interface Work {
 	title: string;
 	status: StatusName;
 	priority: PriorityName;
+	/** priority 字段是否真的写在文档里（0.9.0：未写 = 未设，列表不显示「未设」徽标；派生仍按 DEFAULT_PRIORITY 中） */
+	prioritySet?: boolean;
 	/** domain 字段值（域路径，斜杠分级；不带 #）；未填为 null = 未归域 */
 	domain: string | null;
 	/** 是否已打 #Archive（已消化标记）；与 status 独立，见方案「术语与概念体系」 */
@@ -622,4 +624,118 @@ export function pickActiveFeishu(sessions: FeishuSession[]): FeishuSession[] {
 		out.push(s);
 	}
 	return out;
+}
+
+/* ---------- 0.9.0：聚焦工作 / 主题域 / 智能体口径 ---------- */
+
+/** 台账「设备」缺省值（2026-12-23 用户定：没填设备按 MBP14 显示）。 */
+export const DEFAULT_DEVICE = 'MBP14';
+
+/** 未结项：状态不是完成、也不是搁置。 */
+export function isOpenWork(w: Work): boolean {
+	return w.status !== '完成' && w.status !== '搁置';
+}
+
+/** 全局「显示已完成 / 搁置」开关的统一口径：列表、计数、域树、智能体清单都过这一道。 */
+export function filterVisible(list: readonly Work[], showClosed: boolean): Work[] {
+	return showClosed ? [...list] : list.filter(isOpenWork);
+}
+
+export interface FocusScope {
+	/** 高优先级工作（受「显示已完成 / 搁置」开关过滤） */
+	highs: Work[];
+	/** 高优先级 + 一路带上的祖先（小写路径集合）；祖先即使已完成 / 搁置也带入 */
+	included: Set<string>;
+	/** 树上要画的根（included 中父不在 included 的工作） */
+	roots: Work[];
+	/** 被带入的祖先（自身不是高优先级） */
+	ancestors: Work[];
+}
+
+/**
+ * 聚焦工作模型（0.9.0 Damien 定）：默认只看高优先级；
+ * 任意后代是高优先级，就沿 parent 一路把祖先带进来（祖先完成/搁置也带），层级不超过三层。
+ * 带循环保护，防止 parent 互指导致死循环。
+ */
+export function focusScope(works: readonly Work[], showClosed: boolean): FocusScope {
+	const visible = filterVisible(works, showClosed);
+	const highs = visible.filter(w => w.priority === '高');
+	const byPath = new Map(works.map(w => [w.path.toLowerCase(), w]));
+	const included = new Set<string>();
+	for (const h of highs) {
+		const seen = new Set<string>();
+		let cur: Work | undefined = h;
+		while (cur) {
+			const key = cur.path.toLowerCase();
+			if (seen.has(key)) break;
+			seen.add(key);
+			included.add(key);
+			cur = cur.parentPath ? byPath.get(cur.parentPath.toLowerCase()) : undefined;
+		}
+	}
+	const inc = works.filter(w => included.has(w.path.toLowerCase()));
+	// 根 = 父不在 included；若 parent 互相指向成环，环上的节点自视为根（否则整组会从树上消失）
+	const isRoot = (w: Work): boolean => {
+		if (!w.parentPath || !included.has(w.parentPath.toLowerCase())) return true;
+		const seen = new Set<string>();
+		let cur: Work | undefined = w;
+		while (cur) {
+			const k = cur.path.toLowerCase();
+			if (seen.has(k)) return k === w.path.toLowerCase();
+			seen.add(k);
+			cur = cur.parentPath ? byPath.get(cur.parentPath.toLowerCase()) : undefined;
+		}
+		return false;
+	};
+	return {
+		highs,
+		included,
+		roots: inc.filter(isRoot),
+		ancestors: inc.filter(w => w.priority !== '高'),
+	};
+}
+
+/** 智能体页上，某智能体在台账里出现过的设备（多设备用 / 连接）；一台都没有 → 默认 MBP14。 */
+export function assistantDevices(assistant: string, feishu: readonly FeishuSession[]): string {
+	const devices: string[] = [];
+	for (const s of feishu) {
+		if ((s.assistant ?? '').trim() !== assistant) continue;
+		for (const dv of (s.device ?? '').split('/').map(x => x.trim()).filter(Boolean)) {
+			if (!devices.includes(dv)) devices.push(dv);
+		}
+	}
+	return devices.length ? devices.join(' / ') : DEFAULT_DEVICE;
+}
+
+/** 工作 × 智能体对应的台账元数据：智能体项目（分组）与设备（缺省 MBP14）。 */
+export interface WorkAssistantMeta {
+	project: string | null;
+	device: string;
+}
+
+export function workAssistantMeta(w: Work, assistant: string, feishu: readonly FeishuSession[]): WorkAssistantMeta {
+	let project: string | null = null;
+	const devices: string[] = [];
+	for (const s of feishu) {
+		if ((s.assistant ?? '').trim() !== assistant) continue;
+		if (!sessionReach(s.anchorPath, w)) continue;
+		const p = (s.project ?? '').trim();
+		if (p && !project) project = p;
+		for (const dv of (s.device ?? '').split('/').map(x => x.trim()).filter(Boolean)) {
+			if (!devices.includes(dv)) devices.push(dv);
+		}
+	}
+	return { project, device: devices.length ? devices.join(' / ') : DEFAULT_DEVICE };
+}
+
+/** 智能体清单（0.9.0）：台账「助手」字段实际出现过的值，按可见工作数降序、再按名称序。 */
+export function assistantNames(works: readonly Work[], feishu: readonly FeishuSession[], showClosed: boolean): string[] {
+	const visible = filterVisible(works, showClosed);
+	const names: string[] = [];
+	for (const s of feishu) {
+		const a = (s.assistant ?? '').trim();
+		if (a && !names.includes(a)) names.push(a);
+	}
+	const countOf = (a: string) => visible.filter(w => workAssistants(w, feishu).includes(a)).length;
+	return names.sort((a, b) => countOf(b) - countOf(a) || byNameZh(a, b));
 }

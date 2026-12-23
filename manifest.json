@@ -1,9 +1,9 @@
 {
 	"id": "progressdeck",
 	"name": "ProgressDeck",
-	"version": "0.8.3",
+	"version": "0.9.0",
 	"minAppVersion": "1.5.0",
-	"description": "学习、研究工作的进展工作台：按状态、域、优先级跟进并行的工作，进展由文档字段实时派生。",
+	"description": "学习、研究工作的进展工作台：聚焦高优先级工作，按主题域 / 智能体定位，详情页聚合任务清单、会话与资料。",
 	"author": "Dami2ky",
 	"authorUrl": "https://github.com/Dami2ky",
 	"isDesktopOnly": false
