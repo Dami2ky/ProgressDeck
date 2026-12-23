@@ -595,6 +595,30 @@ export function sessionReach(anchor: string | null | undefined, w: Work): boolea
 export const NO_ASSISTANT = '__pdnone__';
 
 /**
+ * 一项工作关联的台账会话对话名（0.9.7）：与详情页「关联会话」卡同口径——sessionReach 沿层继承
+ * （锚在本工作、父工作或子文档的会话都算），与智能体归属的严格自锚口径（assistantRowsFor）有意不同。
+ * 行内会话徽标与「按会话名搜索」共用这个口径；同名多行去重。
+ */
+export function workSessionNames(w: Work, feishu: readonly FeishuSession[]): string[] {
+	const out: string[] = [];
+	for (const s of feishu) {
+		if (s.name && sessionReach(s.anchorPath, w) && !out.includes(s.name)) out.push(s.name);
+	}
+	return out;
+}
+
+/**
+ * 顶部搜索匹配（0.9.7，Damien 定）：标题或关联会话的对话名任一含 q（不分大小写）——
+ * 打通「从会话找工作」：记得聊过什么，不必记得文档标题。
+ */
+export function matchesQuery(w: Work, q: string, feishu: readonly FeishuSession[]): boolean {
+	const s = q.trim().toLowerCase();
+	if (!s) return true;
+	if (w.title.toLowerCase().includes(s)) return true;
+	return feishu.some(x => x.name.toLowerCase().includes(s) && sessionReach(x.anchorPath, w));
+}
+
+/**
  * 智能体页的归属口径（0.9.4 收紧，Damien 定）：只认「OB锚定文档就是这篇工作本身」的台账行——
  * 不继承父工作的锚、不吸收子文档的锚（父子继承只保留在详情页「关联会话」的 sessionReach 宽口径里）。
  */

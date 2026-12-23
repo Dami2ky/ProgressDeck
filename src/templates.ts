@@ -10,6 +10,7 @@ import {
 	DEFAULT_SHARED_ASSISTANTS,
 	filterVisible,
 	focusScope,
+	matchesQuery,
 	mergeSessions,
 	PRIORITIES,
 	REVIEW_YEAR_MAX,
@@ -21,6 +22,7 @@ import {
 	byPriorityThenTitle,
 	workInstances,
 	workAssistantMeta,
+	workSessionNames,
 	Work,
 	checklistRatio,
 	formatDate,
@@ -291,13 +293,25 @@ export function assistantSidebarHtml(c: Computed, ui: UiState, selected: string 
 
 /* ---------- 列表行 ---------- */
 
+/**
+ * 行内会话徽标（0.9.7，Damien 定）：「💬 对话名」——把会话名前移到工作行上，扫一眼就知道这项工作对应哪通对话。
+ * 与详情页「关联会话」卡同口径（sessionReach 沿层继承，父锚的会话在子行也显示）；
+ * 多通显示第一通 +n（悬浮列全部）；无关联会话的工作不显示——空位本身即「没登记过对话」的信号。
+ */
+function sessionBadge(w: Work, c: Computed): string {
+	const names = workSessionNames(w, c.feishuSessions ?? []);
+	if (!names.length) return '';
+	const more = names.length > 1 ? ` +${names.length - 1}` : '';
+	return `<span class="pd-row-sess" title="关联会话：${escapeHtml(names.join('\n'))}">💬 ${escapeHtml(names[0])}${more}</span>`;
+}
+
 function rowHtml(w: Work, c: Computed, opts: { showDomain?: boolean } = {}): string {
 	const today = c.opts.today;
 	const high = w.priority === '高' && w.prioritySet !== false;
 	return (
 		`<div class="pd-row${high ? ' pd-row-high' : ''}" draggable="true" data-action="open" data-path="${escapeHtml(w.path)}" title="点开详情；拖到左栏域节点可改归属">` +
 		`<div class="pd-row-main"><span class="pd-row-title">${escapeHtml(w.title)}</span>${prioBadge(w)}${statusChip(w)}</div>` +
-		`<span class="pd-row-right">${opts.showDomain ? `<span class="pd-row-domain">${escapeHtml((w.domain ?? '未归域').replace(/\//g, ' / '))}</span>` : ''}` +
+		`<span class="pd-row-right">${opts.showDomain ? `<span class="pd-row-domain">${escapeHtml((w.domain ?? '未归域').replace(/\//g, ' / '))}</span>` : ''}${sessionBadge(w, c)}` +
 		`<span class="pd-row-meta">${ago(silentDays(w, today))}</span>` +
 		`<button class="pd-row-note" data-action="note" data-path="${escapeHtml(w.path)}" title="分屏打开文档（已在页签则跳转）">↗</button>` +
 		'<span class="pd-chev">›</span></span></div>'
@@ -331,7 +345,7 @@ function focusNode(w: Work, c: Computed, sc: ReturnType<typeof focusScope>, ui: 
 		`<div class="pd-row-main"><span class="pd-row-title">${escapeHtml(w.title)}</span>` +
 		(isAncestor ? '<span class="pd-tag-anc">父工作</span>' : '') +
 		`${prioBadge(w)}${statusChip(w)}</div>` +
-		`<span class="pd-row-right"><span class="pd-row-meta">${ago(silentDays(w, c.opts.today))}</span>` +
+		`<span class="pd-row-right">${sessionBadge(w, c)}<span class="pd-row-meta">${ago(silentDays(w, c.opts.today))}</span>` +
 		`<button class="pd-row-note" data-action="note" data-path="${escapeHtml(w.path)}" title="分屏打开文档（已在页签则跳转）">↗</button>` +
 		'<span class="pd-chev">›</span></span></div>' +
 		(kids.length && !collapsed ? `<div class="pd-kids">${kids.map(k => focusNode(k, c, sc, ui, depth + 1)).join('')}</div>` : '') +
@@ -341,16 +355,16 @@ function focusNode(w: Work, c: Computed, sc: ReturnType<typeof focusScope>, ui: 
 
 function renderFocus(c: Computed, ui: UiState): string {
 	const sc = focusScope(c.works, ui.showClosed);
-	const q = ui.q.trim().toLowerCase();
-	const hit = (w: Work) => !q || w.title.toLowerCase().includes(q);
+	const feishu = c.feishuSessions ?? [];
+	const hit = (w: Work) => matchesQuery(w, ui.q, feishu);
 	const scopeSeg =
 		'<div class="pd-seg">' +
 		`<button class="${ui.scope === 'high' ? 'active' : ''}" data-action="scope" data-scope="high">高优先级</button>` +
 		`<button class="${ui.scope === 'all' ? 'active' : ''}" data-action="scope" data-scope="all">全部未结项</button>` +
 		'</div>';
 	let body: string;
-	if (q) {
-		// 搜索态：跨过树折叠，直接平铺当前范围内标题命中的工作
+	if (ui.q.trim()) {
+		// 搜索态：跨过树折叠，直接平铺当前范围内命中的工作（标题或会话名，0.9.7）
 		const pool = ui.scope === 'high' ? c.works.filter(w => sc.included.has(pathKey(w.path))) : filterVisible(c.works, ui.showClosed);
 		const list = pool.filter(hit).sort(
 			(a, b) =>
@@ -358,7 +372,7 @@ function renderFocus(c: Computed, ui: UiState): string {
 				prioRank(a.priority) - prioRank(b.priority) ||
 				byNameZh(a.title, b.title),
 		);
-		body = list.length ? list.map(w => rowHtml(w, c)).join('') : empty(`没有标题包含「${escapeHtml(ui.q.trim())}」的工作`);
+		body = list.length ? list.map(w => rowHtml(w, c)).join('') : empty(`没有标题或会话包含「${escapeHtml(ui.q.trim())}」的工作`);
 	} else if (ui.scope === 'high') {
 		const roots = [...sc.roots].sort(
 			(a, b) =>
@@ -403,8 +417,8 @@ function renderDomain(c: Computed, ui: UiState): string {
 		const t = ui.domain.toLowerCase();
 		return d === t || d.startsWith(t + '/');
 	};
-	const q = ui.q.trim().toLowerCase();
-	const source = visible.filter(inScope).filter(w => !q || w.title.toLowerCase().includes(q));
+	const feishu = c.feishuSessions ?? [];
+	const source = visible.filter(inScope).filter(w => matchesQuery(w, ui.q, feishu));
 	const title = ui.domain === 'ALL' ? '全部工作' : ui.domain === '__unfiled__' ? '未归域' : ui.domain.replace(/\//g, ' / ');
 	// 按准确域路径分组，组顺序跟域树先序（根清单序）一致
 	const order: string[] = [];
@@ -434,7 +448,7 @@ function renderDomain(c: Computed, ui: UiState): string {
 		'<div class="pd-page">' +
 		`<div class="pd-phead"><div><h1>${escapeHtml(title)}</h1><div class="pd-sub">${ui.q.trim() ? `搜索「${escapeHtml(ui.q.trim())}」` : `${ui.showClosed ? '全部工作' : '未结项工作'} ${source.length} 项`} · 按域分组</div></div>` +
 		`<div class="pd-controls">${sideToggleHtml(ui)}${sortHtml(ui)}${toggleHtml(ui)}</div></div>` +
-		(groups || (ui.q.trim() ? empty(`没有标题包含「${escapeHtml(ui.q.trim())}」的工作`) : empty('这个范围内没有工作', ui.showClosed ? '换一个域看看。' : '默认隐藏了已完成 / 搁置；打开开关或换一个域。'))) +
+		(groups || (ui.q.trim() ? empty(`没有标题或会话包含「${escapeHtml(ui.q.trim())}」的工作`) : empty('这个范围内没有工作', ui.showClosed ? '换一个域看看。' : '默认隐藏了已完成 / 搁置；打开开关或换一个域。'))) +
 		'</div>'
 	);
 }
@@ -446,9 +460,8 @@ const PROJECT_ORDER = ['个人助理', '个人学习研究', '公司管理', '�
 /** 全部智能体（0.9.2）：所有已归属工作按智能体分组，组头 = 设备 · 智能体。 */
 function renderAllAssistants(c: Computed, ui: UiState, feishu: FeishuSession[]): string {
 	const visible = filterVisible(c.works, ui.showClosed);
-	const q = ui.q.trim().toLowerCase();
 	const shared = sharedOf(c);
-	const list = visible.filter(w => workInstances(w, feishu, shared).length > 0).filter(w => !q || w.title.toLowerCase().includes(q));
+	const list = visible.filter(w => workInstances(w, feishu, shared).length > 0).filter(w => matchesQuery(w, ui.q, feishu));
 	const insts = agentInstances(c.works, feishu, ui.showClosed, shared);
 	const groups = insts
 		.map(i => ({ i, items: list.filter(w => workInstances(w, feishu, shared).includes(i.key)) }))
@@ -462,7 +475,7 @@ function renderAllAssistants(c: Computed, ui: UiState, feishu: FeishuSession[]):
 		`<div class="pd-controls">${sideToggleHtml(ui)}${sortHtml(ui)}${toggleHtml(ui)}</div></div>` +
 		(groups ||
 			(ui.q.trim()
-				? empty(`没有标题包含「${escapeHtml(ui.q.trim())}」的工作`)
+				? empty(`没有标题或会话包含「${escapeHtml(ui.q.trim())}」的工作`)
 				: empty('还没有挂到任何智能体下的工作', '按台账锚定文档口径，当前没有工作归属任何智能体。'))) +
 		'</div>'
 	);
@@ -478,8 +491,7 @@ function renderAssistant(c: Computed, ui: UiState, selected: string | null): str
 	const inst = selected ? agentInstances(c.works, feishu, ui.showClosed, shared).find(i => i.key === selected) : undefined;
 	if (!inst) return '<div class="pd-page">' + empty('暂无智能体', '台账里还没有带「助手」的登记行。') + '</div>';
 	const visible = filterVisible(c.works, ui.showClosed);
-	const q = ui.q.trim().toLowerCase();
-	const list = visible.filter(w => workInstances(w, feishu, shared).includes(inst.key)).filter(w => !q || w.title.toLowerCase().includes(q));
+	const list = visible.filter(w => workInstances(w, feishu, shared).includes(inst.key)).filter(w => matchesQuery(w, ui.q, feishu));
 	const byProj = new Map<string, Work[]>();
 	for (const w of list) {
 		const p = workAssistantMeta(w, inst.key, feishu, shared).project ?? '未登记';
@@ -500,7 +512,7 @@ function renderAssistant(c: Computed, ui: UiState, selected: string | null): str
 		`<div class="pd-controls">${sideToggleHtml(ui)}${sortHtml(ui)}${toggleHtml(ui)}</div></div>` +
 		(groups ||
 			(ui.q.trim()
-				? empty(`没有标题包含「${escapeHtml(ui.q.trim())}」的工作`)
+				? empty(`没有标题或会话包含「${escapeHtml(ui.q.trim())}」的工作`)
 				: empty('这个智能体名下暂无工作', '按台账「OB锚定文档」口径：没有登记行的锚定文档指向工作文档本身（不继承父/子文档）。'))) +
 		'</div>'
 	);

@@ -184,6 +184,12 @@
 	white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
 }
 .pd-row-right { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+/* 行内会话徽标（0.9.7）：💬 对话名；无关联会话不显示。空间紧张时优先收缩（标题保持可读） */
+.pd-row-sess {
+	font-size: 12px; color: var(--pd-muted); white-space: nowrap;
+	max-width: 11em; overflow: hidden; text-overflow: ellipsis;
+	flex-shrink: 1; min-width: 0;
+}
 .pd-row-meta { font-size: 12px; color: var(--pd-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .pd-row-domain { font-size: 11.5px; color: var(--pd-faint); white-space: nowrap; }
 .pd-row-note {

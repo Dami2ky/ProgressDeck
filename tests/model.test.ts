@@ -25,6 +25,8 @@ import {
 	silentDays,
 	workAssistantMeta,
 	workInstances,
+	workSessionNames,
+	matchesQuery,
 	sessionInstances,
 	agentInstances,
 	Work,
@@ -584,4 +586,35 @@ test('compute：byAssistant 并集分组 + 无会话组（0.8.0）', () => {
 	assert.deepEqual([...c.byAssistant.get('ZCode@MBP14')!.map(w => w.path)], ['a.md', 'b.md']);
 	assert.deepEqual([...c.byAssistant.get('WorkBuddy@MBP14')!.map(w => w.path)], ['a.md']);
 	assert.deepEqual(c.noneAssistant.map(w => w.path), ['c.md']);
+});
+
+test('workSessionNames：与详情页同口径（sessionReach 沿层继承）、同名去重、无名行跳过（0.9.7）', () => {
+	const w = work({ path: '父.md', children: [{ path: '子.md', title: '子.md', mtime: at(1) }] });
+	const child = work({ path: '子.md', parentPath: '父.md' });
+	const rows = [
+		feishuOf({ name: 'NAS整理', anchorPath: '父.md', assistant: 'ZCode' }),
+		feishuOf({ name: 'NAS整理', anchorPath: '父.md', assistant: 'WorkBuddy' }), // 同名不同助手：去重
+		feishuOf({ name: '子会话', anchorPath: '子.md', assistant: 'Hermes' }), // 锚在子：父行也显示（沿层继承）
+		feishuOf({ name: '', anchorPath: '父.md' }), // 无对话名的行：不进徽标
+		feishuOf({ name: '别的事', anchorPath: '其它.md' }), // reach 不到
+	];
+	assert.deepEqual(workSessionNames(w, rows), ['NAS整理', '子会话']);
+	assert.deepEqual(workSessionNames(child, rows), ['NAS整理', '子会话']);
+});
+
+test('matchesQuery：标题或会话名任一命中；空串不过滤（0.9.7）', () => {
+	const w = work({ path: '控制箱.md' });
+	const rows = [feishuOf({ name: 'NAS-DChome', anchorPath: '控制箱.md' })];
+	// 标题命中（原有能力不变）
+	assert.equal(matchesQuery(w, '控制', rows), true);
+	// 会话名命中——文档标题里没有这个词（0.9.7 新能力：从会话找工作）
+	assert.equal(matchesQuery(w, 'dchome', rows), true);
+	assert.equal(matchesQuery(w, 'NAS-D', rows), true);
+	// 两边都不含
+	assert.equal(matchesQuery(w, '植物', rows), false);
+	// 空串 = 不过滤
+	assert.equal(matchesQuery(w, '  ', rows), true);
+	// 会话 reach 不到的工作：会话名再像也不命中
+	const other = work({ path: '别的.md' });
+	assert.equal(matchesQuery(other, 'dchome', rows), false);
 });
