@@ -97,8 +97,17 @@
 	color: var(--pd-muted); transition: 0.12s; user-select: none;
 }
 .pd.pd-side-collapsed .pd-side-rail:hover { color: var(--pd-accent); background: var(--pd-surface-3); }
+.pd-side-toggle {
+	display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px;
+	border: 1px solid var(--pd-border); border-radius: 6px; background: transparent;
+	color: var(--pd-muted); font-size: 12.5px; cursor: pointer; transition: 0.12s;
+}
+.pd-side-toggle:hover { color: var(--pd-accent); border-color: var(--pd-accent); }
 .pd-rail-ico { font-size: 12px; line-height: 1; }
-.pd-rail-label { writing-mode: vertical-rl; letter-spacing: 0.14em; font-size: 12px; }
+.pd-rail-label {
+	writing-mode: vertical-rl; letter-spacing: 0.14em; font-size: 12px;
+	max-height: 78vh; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .pd-content { flex: 1; min-width: 0; overflow-y: auto; padding: 26px 34px 64px; }
 .pd-page { max-width: 880px; margin: 0 auto; }
 .pd-detail { max-width: 800px; }

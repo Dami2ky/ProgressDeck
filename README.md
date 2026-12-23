@@ -15,8 +15,8 @@ Write a `status` property on a note with one of the five stages: 计划 (plan) /
 ## Features
 
 - **Focus work (default tab)** — lists high-priority works; a work that has a high-priority descendant is pulled in on the way up as a faint ancestor row. Toggle between 「高优先级」 and 「全部未结项」. A global switch 「显示已完成 / 搁置」 (off by default) uses one definition across lists, sidebar counts and empty states
-- **By domain** — domain tree grown from `domain` paths with live counts; drag & drop (with undo), rename branch, create sub-domains; the page title is the current domain name. Clicking 「全部工作」 collapses the rail into a 28px vertical strip (shown with the page label); click the strip to bring the rail back
-- **By assistant** — assistant rail from the ledger's 「助手」 column (164px wide, no hierarchy, fits `DeepSeekHarness`), topped by 「全部智能体」 which lists every assistant-attached work grouped by assistant and collapses the rail like 「全部工作」; selecting an assistant groups by the 「智能体项目」 column, header reads `device · assistant` (missing device falls back to `MBP14`); a work that has its own ledger anchor no longer inherits child-document anchors on this page
+- **By domain** — domain tree grown from `domain` paths with live counts; drag & drop (with undo), rename branch, create sub-domains; the page title is the current domain name. A dedicated 「‹ 收起左栏 / › 展开左栏」 button in the page header collapses the rail into a 28px vertical strip showing the currently selected domain's full path (or 「全部工作」); switching domains does not change the collapsed state, and clicking the strip brings the rail back
+- **By assistant** — assistant rail from the ledger's 「助手」 column (164px wide, no hierarchy, fits `DeepSeekHarness`), topped by 「全部智能体」 which lists every assistant-attached work grouped by assistant; a dedicated 「‹ 收起左栏 / › 展开左栏」 button in the page header collapses the rail into a 28px strip showing the selected assistant name (or 「全部智能体」) without changing the main view; selecting an assistant groups by the 「智能体项目」 column, header reads `device · assistant` (missing device falls back to `MBP14`); a work that has its own ledger anchor no longer inherits child-document anchors on this page
 - **Compact rows** — title, status, priority badge (hidden when unset), latest activity (mtime → today / yesterday / N days ago), ↗ open note in split, › detail page
 - **Detail page** — next-step editor, review / stale / domain / parent grid, task checklist (ticking writes the `- [ ]` line back to the note body), related sessions, child documents — one card per row; the review date commits on blur / Enter and accepts years 2000–2100 only; status / priority / domain / parent still edit in place
 - **Search** — title filter in the topbar, applies to all three tabs, IME-safe
@@ -36,7 +36,7 @@ Fill four fields in the plugin settings (lark-cli path / base token / table id /
 
 ```bash
 npm install
-npm test          # 79 unit tests
+npm test          # 82 unit tests
 npm run build     # type check + bundle
 npm run install:vault -- <vault path>   # build & copy into a vault
 ```
@@ -62,8 +62,8 @@ ProgressDeck 是一个 Obsidian 工作进展工作台插件，用来跟进**并�
 ### 功能
 
 - **聚焦工作（默认页签）**：列出优先级为「高」的工作；任意后代为高优先级时，祖先一路带入（显示为弱化的「父工作」行）。可切换「高优先级 / 全部未结项」；全局开关「显示已完成 / 搁置」默认关，列表、左栏计数与空态同一口径
-- **主题域**：域树由 `domain` 路径自动生长并带计数；拖放归域（带撤销）、右键重命名、两个入口新建子域；页面标题即当前域名；点「全部工作」左栏收起为 28px 竖排窄提示条，点窄条展开
-- **智能体**：左栏取台账「助手」列（无分级，164px，完整显示 DeepSeekHarness），顶部有「全部智能体」行（点击主区按智能体分组列出全部已归属工作，并像「全部工作」一样把左栏收起为窄提示条）；选中某智能体时按「智能体项目」列分组，标题为 `设备 · 智能体`（缺设备默认 `MBP14`）；工作自身有锚定行时，此页不再把子文档锚算到父工作上
+- **主题域**：域树由 `domain` 路径自动生长并带计数；拖放归域（带撤销）、右键重命名、两个入口新建子域；页面标题即当前域名；页头独立按钮「‹ 收起左栏 / › 展开左栏」把左栏收起为 28px 竖排窄提示条，窄条显示当前选中域的全路径（全部时为「全部工作」）；切换域不改变收起状态，点窄条可展开
+- **智能体**：左栏取台账「助手」列（无分级，164px，完整显示 DeepSeekHarness），顶部有「全部智能体」行（点击主区按智能体分组列出全部已归属工作，不改变左栏收起状态）；页头独立按钮「‹ 收起左栏 / › 展开左栏」把左栏收起为窄条，窄条显示当前选中的智能体名（全部时为「全部智能体」）；选中某智能体时按「智能体项目」列分组，标题为 `设备 · 智能体`（缺设备默认 `MBP14`）；工作自身有锚定行时，此页不再把子文档锚算到父工作上
 - **列表行**：只留标题、状态、优先级徽标（未设不显示）、最新动静（修改时间 → 今天 / 昨天 / N 天前）、↗ 分屏打开文档、› 详情
 - **详情页**：下一步输入大卡、回顾日期 / 静默 / 所属域 / 父工作四格、任务清单（勾选直接写回正文 `- [ ]` 对应行）、关联会话、相关资料（子文档）各占一行；回顾日期失焦 / 回车才写回、年份限 2000–2100；状态 / 优先级 / 域 / 父工作仍可就地写回属性
 - **搜索**：顶栏「按标题筛选」，三页通用，兼容输入法
@@ -83,7 +83,7 @@ ProgressDeck 是一个 Obsidian 工作进展工作台插件，用来跟进**并�
 
 ```bash
 npm install
-npm test          # 79 项单元测试
+npm test          # 82 项单元测试
 npm run build     # 类型检查 + 打包
 npm run install:vault -- <库路径>   # 构建并装进某个库
 ```

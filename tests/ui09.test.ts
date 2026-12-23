@@ -18,6 +18,7 @@ import type { FeishuSession } from '../src/feishuReader';
 import { parseRecordList } from '../src/feishuReader';
 import { toggleChecklistInText } from '../src/vaultReader';
 import { ALL_ASSISTANTS, contentHtml, initialUi, sideHtml, UiState } from '../src/templates';
+import { sideCollapsed, sideRailLabel, sideToggleHtml } from '../src/templates';
 
 const mk = (path: string, extra: Partial<Work> = {}): Work => ({
 	path,
@@ -282,4 +283,43 @@ test('左栏收起状态默认展开；收起只影响对应页签的字段（0.
 	const ui = initialUi();
 	assert.equal(ui.domainCollapsed, false);
 	assert.equal(ui.assistantCollapsed, false);
+});
+
+
+/* ---------- 0.9.3 独立收起按钮 ---------- */
+
+test('收起按钮：主区右上按页签给出 收起/展开 文案，聚焦页不出按钮（0.9.3）', () => {
+	const base: UiState = initialUi();
+	const dom: UiState = { ...base, tab: 'domain', domain: 'Software/Agent' };
+	const html = sideToggleHtml(dom);
+	assert.ok(html.includes('data-action="toggleSide"'));
+	assert.ok(html.includes('‹ 收起左栏'));
+	const collapsed = sideToggleHtml({ ...dom, domainCollapsed: true });
+	assert.ok(collapsed.includes('› 展开左栏'));
+	// 两个页签各记各的收起状态
+	assert.equal(sideCollapsed({ ...dom, domainCollapsed: true, assistantCollapsed: false }), true);
+	assert.equal(sideCollapsed({ ...base, tab: 'assistant', assistant: 'WorkBuddy', domainCollapsed: true, assistantCollapsed: false }), false);
+	assert.equal(sideToggleHtml({ ...base, tab: 'focus' }), '');
+});
+
+test('收起按钮出现在主题域 / 智能体（含全部智能体）页头，不在聚焦页（0.9.3）', () => {
+	const w = mk('docs/a.md', { title: '甲', domain: 'Software/Agent' });
+	const rows = [fs({ assistant: 'WorkBuddy', anchorPath: 'docs/a.md', device: 'MBP14', project: '个人助理' })];
+	const c = comp([w], rows, 'ready');
+	const domHtml = contentHtml(c, { ...initialUi(), tab: 'domain', domain: 'Software/Agent' });
+	assert.ok(domHtml.includes('pd-controls"><button class="pd-side-toggle"'));
+	const asHtml = contentHtml(c, { ...initialUi(), tab: 'assistant', assistant: 'WorkBuddy' });
+	assert.ok(asHtml.includes('pd-controls"><button class="pd-side-toggle"'));
+	const focusHtml = contentHtml(c, initialUi());
+	assert.ok(!focusHtml.includes('pd-side-toggle'));
+});
+
+test('窄条文字 = 当前选中范围：域全路径 / 智能体名 / 全部（0.9.3）', () => {
+	const base: UiState = initialUi();
+	assert.equal(sideRailLabel({ ...base, tab: 'domain', domain: 'Software/Agent' }), 'Software / Agent');
+	assert.equal(sideRailLabel({ ...base, tab: 'domain', domain: '4.1.PKM/2.个人PKM' }), '4.1.PKM / 2.个人PKM');
+	assert.equal(sideRailLabel({ ...base, tab: 'domain', domain: 'ALL' }), '全部工作');
+	assert.equal(sideRailLabel({ ...base, tab: 'domain', domain: '__unfiled__' }), '未归域');
+	assert.equal(sideRailLabel({ ...base, tab: 'assistant', assistant: 'WorkBuddy' }), 'WorkBuddy');
+	assert.equal(sideRailLabel({ ...base, tab: 'assistant', assistant: ALL_ASSISTANTS }), '全部智能体');
 });

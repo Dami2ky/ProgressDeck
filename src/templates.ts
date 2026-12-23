@@ -47,9 +47,9 @@ export interface UiState {
 	domain: string;
 	/** 智能体页选中的智能体（台账「助手」值）；null = 尚未选择；ALL_ASSISTANTS = 全部智能体 */
 	assistant: string | null;
-	/** 主题域页：点「全部工作」后左栏收起为窄提示条（0.9.2） */
+	/** 主题域页：左栏收起为窄提示条（0.9.3 由独立按钮控制，与选中哪个域无关） */
 	domainCollapsed: boolean;
-	/** 智能体页：点「全部智能体」后左栏收起为窄提示条（0.9.2） */
+	/** 智能体页：左栏收起为窄提示条（0.9.3 由独立按钮控制，与选中哪个智能体无关） */
 	assistantCollapsed: boolean;
 	/** 正在看的工作路径（详情页） */
 	work: string | null;
@@ -152,6 +152,35 @@ export function toggleHtml(ui: UiState): string {
 		'<span class="pd-track"><span class="pd-thumb"></span></span>' +
 		'<span>显示已完成 / 搁置</span></label>'
 	);
+}
+
+/** 0.9.3：左栏收起由独立按钮控制，只影响当前页签的收起字段。 */
+export function sideCollapsed(ui: UiState): boolean {
+	return ui.tab === 'domain' ? ui.domainCollapsed : ui.tab === 'assistant' ? ui.assistantCollapsed : false;
+}
+
+/** 0.9.3：主区右上「‹ 收起左栏 / › 展开左栏」按钮（主题域 / 智能体两页）。 */
+export function sideToggleHtml(ui: UiState): string {
+	if (ui.tab !== 'domain' && ui.tab !== 'assistant') return '';
+	const c = sideCollapsed(ui);
+	return (
+		`<button class="pd-side-toggle" data-action="toggleSide" type="button" title="${c ? '展开左栏范围树' : '收起左栏，主区只看当前范围'}">` +
+		`${c ? '› 展开左栏' : '‹ 收起左栏'}</button>`
+	);
+}
+
+/** 0.9.3：左栏收起后的窄条文字 = 当前选中的范围（域全路径 / 智能体名；全部时写 全部工作 / 全部智能体）。 */
+export function sideRailLabel(ui: UiState): string {
+	if (ui.tab === 'domain') {
+		if (ui.domain === 'ALL') return '全部工作';
+		if (ui.domain === '__unfiled__') return '未归域';
+		return ui.domain.replace(/\//g, ' / ');
+	}
+	if (ui.tab === 'assistant') {
+		if (ui.assistant === ALL_ASSISTANTS) return '全部智能体';
+		return ui.assistant ?? '';
+	}
+	return '';
 }
 
 const sortHtml = (ui: UiState) =>
@@ -353,7 +382,7 @@ function renderDomain(c: Computed, ui: UiState): string {
 	return (
 		'<div class="pd-page">' +
 		`<div class="pd-phead"><div><h1>${escapeHtml(title)}</h1><div class="pd-sub">${ui.q.trim() ? `搜索「${escapeHtml(ui.q.trim())}」` : `${ui.showClosed ? '全部工作' : '未结项工作'} ${source.length} 项`} · 按域分组</div></div>` +
-		`<div class="pd-controls">${sortHtml(ui)}${toggleHtml(ui)}</div></div>` +
+		`<div class="pd-controls">${sideToggleHtml(ui)}${sortHtml(ui)}${toggleHtml(ui)}</div></div>` +
 		(groups || (ui.q.trim() ? empty(`没有标题包含「${escapeHtml(ui.q.trim())}」的工作`) : empty('这个范围内没有工作', ui.showClosed ? '换一个域看看。' : '默认隐藏了已完成 / 搁置；打开开关或换一个域。'))) +
 		'</div>'
 	);
@@ -380,7 +409,7 @@ function renderAllAssistants(c: Computed, ui: UiState, feishu: FeishuSession[]):
 		'<div class="pd-page">' +
 		`<div class="pd-phead"><div><h1>全部智能体</h1>` +
 		`<div class="pd-sub">${ui.q.trim() ? `搜索「${escapeHtml(ui.q.trim())}」` : `${ui.showClosed ? '全部关联工作' : '未结项关联工作'} ${list.length} 项`} · 按智能体分组</div></div>` +
-		`<div class="pd-controls">${sortHtml(ui)}${toggleHtml(ui)}</div></div>` +
+		`<div class="pd-controls">${sideToggleHtml(ui)}${sortHtml(ui)}${toggleHtml(ui)}</div></div>` +
 		(groups ||
 			(ui.q.trim()
 				? empty(`没有标题包含「${escapeHtml(ui.q.trim())}」的工作`)
@@ -416,7 +445,7 @@ function renderAssistant(c: Computed, ui: UiState, selected: string | null): str
 		'<div class="pd-page">' +
 		`<div class="pd-phead"><div><h1>${escapeHtml(assistantDevices(selected, feishu))} · ${escapeHtml(selected)}</h1>` +
 		`<div class="pd-sub">${ui.q.trim() ? `搜索「${escapeHtml(ui.q.trim())}」` : `${ui.showClosed ? '全部关联工作' : '未结项关联工作'} ${list.length} 项`} · 按「智能体项目」分组</div></div>` +
-		`<div class="pd-controls">${sortHtml(ui)}${toggleHtml(ui)}</div></div>` +
+		`<div class="pd-controls">${sideToggleHtml(ui)}${sortHtml(ui)}${toggleHtml(ui)}</div></div>` +
 		(groups || (ui.q.trim() ? empty(`没有标题包含「${escapeHtml(ui.q.trim())}」的工作`) : empty('这个智能体名下暂无工作', '按台账锚定文档口径，当前没有工作挂在它下面。'))) +
 		'</div>'
 	);

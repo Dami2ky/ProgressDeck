@@ -155,15 +155,16 @@ export class ProgressDeckView extends ItemView {
 		root.classList.toggle('pd-noside', !side);
 		// 智能体页左栏只有一层（无分级），收窄（0.9.2：164px，完整显示 DeepSeekHarness）；主题域左栏保持原宽
 		const tab = this.ui.tab;
-		const collapsed = !!side && (tab === 'domain' ? this.ui.domainCollapsed : tab === 'assistant' ? this.ui.assistantCollapsed : false);
+		// 0.9.3：收起由独立按钮控制（与选中哪个域 / 智能体无关）
+		const collapsed = !!side && T.sideCollapsed(this.ui);
 		root.classList.toggle('pd-side-narrow', tab === 'assistant' && !!side && !collapsed);
 		root.classList.toggle('pd-side-collapsed', collapsed);
-		// 左栏收起后的窄提示条：竖排写明当前页（主题域 / 智能体），整条可点恢复左栏
+		// 左栏收起后的窄提示条：竖排显示当前选中的范围（域全路径 / 智能体名），整条可点恢复左栏
 		const rail = root.querySelector('.pd-side-rail') as HTMLElement | null;
 		if (rail) {
-			const label = tab === 'domain' ? '主题域' : '智能体';
-			rail.innerHTML = collapsed ? `<span class="pd-rail-ico">›</span><span class="pd-rail-label">${label}</span>` : '';
-			rail.title = collapsed ? `展开${label}左栏` : '';
+			const label = T.sideRailLabel(this.ui);
+			rail.innerHTML = collapsed ? `<span class="pd-rail-ico">›</span><span class="pd-rail-label">${T.escapeHtml(label)}</span>` : '';
+			rail.title = collapsed ? `展开左栏（当前：${label}）` : '';
 		}
 		// 重绘保护：重写 innerHTML 前记住聚焦的输入控件，重写后把焦点与光标位置还回去（0.9.1）
 		const restore = this.captureFocus(content);
@@ -291,17 +292,23 @@ export class ProgressDeckView extends ItemView {
 				this.back();
 				break;
 			case 'assistant':
+				// 只切换范围，不动左栏收起状态（0.9.3）
 				this.ui.assistant = hit.dataset.assistant ?? null;
-				this.ui.assistantCollapsed = false;
 				this.render(true);
 				break;
 			case 'assistantAll':
-				// 点「全部智能体」→ 主区列全部（按智能体分组），左栏收起为窄提示条（0.9.2）
+				// 点「全部智能体」→ 主区列全部（按智能体分组）；不再联动收起左栏（0.9.3）
 				this.ui.assistant = ALL_ASSISTANTS;
-				this.ui.assistantCollapsed = true;
 				this.ui.work = null;
 				this.render(true);
 				break;
+			case 'toggleSide': {
+				// 0.9.3：独立收起 / 展开按钮（主区右上）
+				if (this.ui.tab === 'domain') this.ui.domainCollapsed = !this.ui.domainCollapsed;
+				if (this.ui.tab === 'assistant') this.ui.assistantCollapsed = !this.ui.assistantCollapsed;
+				this.render(true);
+				break;
+			}
 			case 'expandSide':
 				if (this.ui.tab === 'domain') this.ui.domainCollapsed = false;
 				if (this.ui.tab === 'assistant') this.ui.assistantCollapsed = false;
@@ -309,8 +316,7 @@ export class ProgressDeckView extends ItemView {
 				break;
 			case 'node': {
 				if (!path) break;
-				this.ui.domain = path;
-				this.ui.domainCollapsed = path === 'ALL'; // 点「全部工作」→ 左栏收起为窄提示条（0.9.2）
+				this.ui.domain = path; // 只切换范围，不动左栏收起状态（0.9.3）
 				this.ui.work = null;
 				this.render(true);
 				break;
