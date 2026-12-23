@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import {
 	assistantDevices,
 	assistantNames,
+	compute,
 	DEFAULT_DEVICE,
 	filterVisible,
 	focusScope,
+	LedgerState,
+	parseReviewInput,
 	PriorityName,
 	StatusName,
 	Work,
@@ -14,6 +17,7 @@ import {
 import type { FeishuSession } from '../src/feishuReader';
 import { parseRecordList } from '../src/feishuReader';
 import { toggleChecklistInText } from '../src/vaultReader';
+import { contentHtml, initialUi, sideHtml, UiState } from '../src/templates';
 
 const mk = (path: string, extra: Partial<Work> = {}): Work => ({
 	path,
@@ -141,4 +145,95 @@ test('status / priority 类型仍可用于测试构造', () => {
 	const s: StatusName = '进行';
 	const p: PriorityName = '高';
 	assert.equal(mk('x', { status: s, priority: p }).priority, '高');
+});
+
+/* ---------- 0.9.1 ---------- */
+
+const comp = (works: Work[], rows: FeishuSession[] = [], ledgerState?: LedgerState) =>
+	compute(works, {
+		today: new Date(),
+		rootTags: [],
+		domainPaths: [],
+		feishuSessions: rows,
+		ledgerState,
+		remindAt: 6,
+		hardCap: 8,
+		staleDays: 14,
+	});
+
+test('parseReviewInput：年份限 2000–2100、必须是真实日历日；空串 = 清空（0.9.1）', () => {
+	assert.deepEqual(parseReviewInput(''), { ok: true, value: null });
+	assert.deepEqual(parseReviewInput('   '), { ok: true, value: null });
+	assert.deepEqual(parseReviewInput('2026-12-02'), { ok: true, value: '2026-12-02' });
+	assert.deepEqual(parseReviewInput('2000-01-01'), { ok: true, value: '2000-01-01' });
+	assert.deepEqual(parseReviewInput('2100-12-31'), { ok: true, value: '2100-12-31' });
+	// 分段输入中途的残值（如 0002-12-02）、越界年份、不存在的日期、斜杠格式：都不写回
+	assert.equal(parseReviewInput('0002-12-02').ok, false);
+	assert.equal(parseReviewInput('1999-12-31').ok, false);
+	assert.equal(parseReviewInput('2101-01-01').ok, false);
+	assert.equal(parseReviewInput('2026-02-30').ok, false);
+	assert.equal(parseReviewInput('2026-13-01').ok, false);
+	assert.equal(parseReviewInput('2026/12/02').ok, false);
+});
+
+test('台账三态：未配置 / 读取失败 / 正常空——主区空态、左栏状态语、详情页关联会话同源（0.9.1）', () => {
+	const w = mk('docs/a.md');
+	const assistantUi: UiState = { ...initialUi(), tab: 'assistant' };
+	const detailUi: UiState = { ...initialUi(), tab: 'assistant', work: w.path };
+	const row = fs({ assistant: 'WorkBuddy', anchorPath: 'docs/a.md', device: 'MBP14', project: '个人助理' });
+
+	// 未配置：主区带「打开设置」按钮，左栏与详情页给出同一原因的提示
+	const cOff = comp([w], [], 'unconfigured');
+	const offHtml = contentHtml(cOff, assistantUi);
+	assert.ok(offHtml.includes('未配置飞书会话登记台账'));
+	assert.ok(offHtml.includes('data-action="settings"') && offHtml.includes('打开设置'));
+	assert.ok(sideHtml(cOff, assistantUi).includes('未配置飞书会话登记台账'));
+	assert.ok(contentHtml(cOff, detailUi).includes('台账未配置'));
+
+	// 读取失败：主区带「刷新重试」+「打开设置」，不冒充正常空
+	const cErr = comp([w], [], 'error');
+	const errHtml = contentHtml(cErr, assistantUi);
+	assert.ok(errHtml.includes('飞书会话登记台账读取失败'));
+	assert.ok(errHtml.includes('data-action="refresh"') && errHtml.includes('data-action="settings"'));
+	assert.ok(sideHtml(cErr, assistantUi).includes('台账读取失败'));
+	assert.ok(contentHtml(cErr, detailUi).includes('台账读取失败'));
+
+	// 正常空：台账读到了但没有带助手的登记行——不出现设置 / 失败字样
+	const cEmpty = comp([w], [], 'ready');
+	const emptyHtml = contentHtml(cEmpty, assistantUi);
+	assert.ok(emptyHtml.includes('暂无智能体'));
+	assert.ok(!emptyHtml.includes('打开设置') && !emptyHtml.includes('读取失败'));
+	assert.ok(sideHtml(cEmpty, assistantUi).includes('台账里暂无带「助手」的登记行'));
+	assert.ok(contentHtml(cEmpty, detailUi).includes('尚无关联会话'));
+
+	// 读取成功且有会话：智能体页正常列出，详情页会话区有内容
+	const cOk = comp([w], [row], 'ready');
+	const okHtml = contentHtml(cOk, assistantUi);
+	assert.ok(okHtml.includes('MBP14 · WorkBuddy'));
+	assert.ok(okHtml.includes('docs/a.md'));
+	assert.ok(contentHtml(cOk, detailUi).includes('WorkBuddy'));
+});
+
+test('主题域页：无子域的顶级域组标题放大，带子域或非顶级的保持常规字号（0.9.1）', () => {
+	const w1 = mk('a.md', { domain: '独立域', title: '甲' });
+	const w2 = mk('b.md', { domain: '项目', title: '乙' });
+	const w3 = mk('c.md', { domain: '项目/子域', title: '丙' });
+	const c = comp([w1, w2, w3], [], 'ready');
+	const html = contentHtml(c, { ...initialUi(), tab: 'domain', domain: 'ALL' });
+	assert.ok(html.includes('<div class="pd-dhead pd-dhead-lg"><span>独立域</span>'));
+	// 有子域的顶级域、以及非顶级的子域组都保持常规字号
+	assert.ok(html.includes('<div class="pd-dhead"><span>项目</span>'));
+	assert.ok(html.includes('<div class="pd-dhead"><span>项目/子域</span>'));
+});
+
+test('详情页：撤掉「存档」卡，任务清单 / 关联会话 / 相关资料各为一张卡独占一行（0.9.1）', () => {
+	const w = mk('docs/a.md', { checklist: [{ text: '做一件事', done: false }] });
+	const c = comp([w], [], 'ready');
+	const html = contentHtml(c, { ...initialUi(), tab: 'focus', work: w.path });
+	assert.ok(!html.includes('<span>存档</span>'));
+	assert.ok(!html.includes('pd-archive-line'));
+	for (const title of ['任务清单', '关联会话', '相关资料']) {
+		assert.ok(html.includes(`<div class="pd-card"><div class="pd-card-title"><span>${title}</span>`));
+	}
+	assert.ok(html.includes('min="2000-01-01"') && html.includes('max="2100-12-31"'));
 });

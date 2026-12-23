@@ -11,6 +11,8 @@ import {
 	focusScope,
 	mergeSessions,
 	PRIORITIES,
+	REVIEW_YEAR_MAX,
+	REVIEW_YEAR_MIN,
 	sessionReach,
 	STATUS,
 	statusKey,
@@ -22,6 +24,7 @@ import {
 	silentDays,
 } from './model';
 import type { FeishuSession } from './feishuReader';
+import type { LedgerState } from './model';
 
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const escapeHtml = (value: unknown): string => String(value ?? '').replace(/[&<>"']/g, c => ESC[c]);
@@ -88,8 +91,43 @@ const sortWorks = (list: Work[], mode: 'name' | 'priority'): Work[] =>
 		return byNameZh(a.title, b.title);
 	});
 
-const empty = (title: string, hint = '') =>
-	`<div class="pd-empty"><b>${title}</b>${hint ? `<div class="pd-hint">${hint}</div>` : ''}</div>`;
+const empty = (title: string, hint = '', action = '') =>
+	`<div class="pd-empty"><b>${title}</b>${hint ? `<div class="pd-hint">${hint}</div>` : ''}${action ? `<div class="pd-empty-acts">${action}</div>` : ''}</div>`;
+
+/* ---------- 台账三态（0.9.1）：未配置 / 读取失败 / 正常空 ---------- */
+
+/** 主区空态：同一份台账状态，智能体页主区与详情页空态共用文案。 */
+function ledgerEmptyHtml(state: LedgerState): string {
+	if (state === 'unconfigured') {
+		return empty(
+			'未配置飞书会话登记台账',
+			'在设置里填写 lark-cli 路径、Base Token 与表 ID，保存后会自动读取。',
+			'<button class="pd-empty-act" data-action="settings">打开设置 →</button>',
+		);
+	}
+	if (state === 'loading') return empty('正在读取飞书会话登记台账…', '首次读取需要一两秒，读完后自动显示。');
+	return empty(
+		'飞书会话登记台账读取失败',
+		'lark-cli 未返回数据或尚未登录；可点「刷新」重试，或检查设置。',
+		'<button class="pd-empty-act" data-action="refresh">刷新重试</button><button class="pd-empty-act" data-action="settings">打开设置 →</button>',
+	);
+}
+
+/** 左栏状态语（与主区空态同源）。 */
+function ledgerSideNote(state: LedgerState): string {
+	if (state === 'unconfigured') return '未配置飞书会话登记台账：到设置里填写 lark-cli 路径、Base Token、表 ID。';
+	if (state === 'loading') return '正在读取飞书会话登记台账…';
+	if (state === 'error') return '台账读取失败：lark-cli 未返回数据。点顶栏「刷新」重试。';
+	return '台账里暂无带「助手」的登记行。';
+}
+
+/** 详情页「关联会话」空态（与主区空态同源）。 */
+function ledgerSessionsNote(state: LedgerState): string {
+	if (state === 'unconfigured') return '台账未配置，暂无关联会话可显示（到设置填写后可见）';
+	if (state === 'loading') return '台账读取中…';
+	if (state === 'error') return '台账读取失败，暂无关联会话可显示（点「刷新」重试）';
+	return '尚无关联会话（按台账「OB锚定文档」匹配）';
+}
 
 /* ---------- 顶部 ---------- */
 
@@ -144,9 +182,10 @@ export function domainTreeHtml(c: Computed, ui: UiState): string {
 
 export function assistantSidebarHtml(c: Computed, ui: UiState, selected: string | null): string {
 	const feishu = c.feishuSessions ?? [];
+	const state = c.ledgerState ?? 'ready';
 	const visible = filterVisible(c.works, ui.showClosed);
 	const names = assistantNames(c.works, feishu, ui.showClosed);
-	if (!names.length) return '<div class="pd-sidenote">未配置飞书会话登记台账，暂无智能体清单。</div>';
+	if (!names.length) return `<div class="pd-sidenote">${escapeHtml(ledgerSideNote(state))}</div>`;
 	return (
 		names
 			.map(a => {
@@ -172,9 +211,9 @@ function rowHtml(w: Work, c: Computed, opts: { showDomain?: boolean } = {}): str
 	);
 }
 
-function groupHtml(title: string, items: Work[], c: Computed, opts: { showDomain?: boolean } = {}): string {
+function groupHtml(title: string, items: Work[], c: Computed, opts: { showDomain?: boolean; headClass?: string } = {}): string {
 	return (
-		`<div class="pd-group"><div class="pd-dhead"><span>${escapeHtml(title)}</span><span class="pd-cnt">${items.length}</span></div>` +
+		`<div class="pd-group"><div class="pd-dhead${opts.headClass ?? ''}"><span>${escapeHtml(title)}</span><span class="pd-cnt">${items.length}</span></div>` +
 		items.map(w => rowHtml(w, c, opts)).join('') +
 		'</div>'
 	);
@@ -292,9 +331,11 @@ function renderDomain(c: Computed, ui: UiState): string {
 		if (b === '' && a !== '') return -1;
 		return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib) || byNameZh(a, b);
 	});
+	// 无子域的顶级域组标题放大（0.9.1）：顶级（不含 /）且没有任何下级域；带子域的保持原字号
+	const isPlainTop = (k: string) => !!k && !k.includes('/') && !keys.some(o => o !== k && o.startsWith(k + '/'));
 	const groups = keys
 		.map(k => ({ key: k, items: sortWorks(source.filter(w => (w.domain ?? '').toLowerCase() === k), ui.sort) }))
-		.map(g => groupHtml(g.key || '未归域', g.items, c))
+		.map(g => groupHtml(g.key || '未归域', g.items, c, { headClass: isPlainTop(g.key) ? ' pd-dhead-lg' : '' }))
 		.join('');
 	return (
 		'<div class="pd-page">' +
@@ -311,6 +352,9 @@ const PROJECT_ORDER = ['个人助理', '个人学习研究', '公司管理', '�
 
 function renderAssistant(c: Computed, ui: UiState, selected: string | null): string {
 	const feishu: FeishuSession[] = c.feishuSessions ?? [];
+	const state: LedgerState = c.ledgerState ?? 'ready';
+	// 台账非 ready（未配置 / 读取中 / 读取失败）且拿不到会话：主区按三态给出可操作提示
+	if (state !== 'ready' && !feishu.length) return '<div class="pd-page">' + ledgerEmptyHtml(state) + '</div>';
 	if (!selected) return '<div class="pd-page">' + empty('暂无智能体', '台账里还没有带「助手」的登记行。') + '</div>';
 	const visible = filterVisible(c.works, ui.showClosed);
 	const q = ui.q.trim().toLowerCase();
@@ -405,7 +449,7 @@ function detailHtml(w: Work, c: Computed): string {
 						(s.goal ? `<div class="pd-sess-goal">${escapeHtml(s.goal)}</div>` : ''),
 				)
 				.join('')
-		: '<div class="pd-small-empty">尚无关联会话（按台账「OB锚定文档」匹配）</div>';
+		: `<div class="pd-small-empty">${escapeHtml(ledgerSessionsNote(c.ledgerState ?? 'ready'))}</div>`;
 	const kids = w.children.length
 		? w.children
 				.map(ch => {
@@ -428,7 +472,7 @@ function detailHtml(w: Work, c: Computed): string {
 		'<div class="pd-next-card"><div class="pd-lbl">下一步</div>' +
 		`<input type="text" class="pd-next-input" data-edit="next" data-path="${p}" value="${escapeHtml(w.next)}" placeholder="下一步做什么…"></div>` +
 		'<div class="pd-stat-grid">' +
-		`<div class="pd-stat"><div class="pd-lbl">下次回顾</div><input type="date" class="pd-date" data-edit="review" data-path="${p}" value="${w.review ? formatDate(w.review) : ''}"></div>` +
+		`<div class="pd-stat"><div class="pd-lbl">下次回顾</div><input type="date" class="pd-date" data-edit="review" data-path="${p}" min="${REVIEW_YEAR_MIN}-01-01" max="${REVIEW_YEAR_MAX}-12-31" value="${w.review ? formatDate(w.review) : ''}" title="选好日期后移开焦点或按回车才写回；年份限 ${REVIEW_YEAR_MIN}–${REVIEW_YEAR_MAX}"></div>` +
 		`<div class="pd-stat"><div class="pd-lbl">静默</div><div class="pd-val${sd >= c.opts.staleDays ? ' warn' : ''}">${sd === 0 ? '今天有改动' : `${sd} 天无改动`}</div></div>` +
 		`<div class="pd-stat"><div class="pd-lbl">所属域</div>${domainSel}</div>` +
 		`<div class="pd-stat"><div class="pd-lbl">父工作</div>${parentSel}${parent ? '' : ''}</div>` +
@@ -437,9 +481,6 @@ function detailHtml(w: Work, c: Computed): string {
 		`<div class="pd-card"><div class="pd-card-title"><span>任务清单</span><span class="pd-mini">${ratio ? `${ratio.done} / ${ratio.total}` : '0'}</span></div>${tasks}</div>` +
 		`<div class="pd-card"><div class="pd-card-title"><span>关联会话</span><span class="pd-mini">${sessions.length} 条</span></div>${sessionsHtml}</div>` +
 		`<div class="pd-card"><div class="pd-card-title"><span>相关资料</span></div>${kids}</div>` +
-		`<div class="pd-card"><div class="pd-card-title"><span>存档</span></div><div class="pd-small-empty">${
-			w.archived ? '已打 #Archive，已消化入库。' : w.status === '完成' ? '状态为完成但未打 #Archive，待补。' : '工作尚未完成，暂未归档。'
-		}</div><div class="pd-archive-line">所属域：${escapeHtml((w.domain ?? '未归域').replace(/\//g, ' / '))}　·　文档：${escapeHtml(w.title)}.md</div></div>` +
 		'</div></div>'
 	);
 }

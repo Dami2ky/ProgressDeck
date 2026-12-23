@@ -16,11 +16,11 @@ Write a `status` property on a note with one of the five stages: 计划 (plan) /
 
 - **Focus work (default tab)** — lists high-priority works; a work that has a high-priority descendant is pulled in on the way up as a faint ancestor row. Toggle between 「高优先级」 and 「全部未结项」. A global switch 「显示已完成 / 搁置」 (off by default) uses one definition across lists, sidebar counts and empty states
 - **By domain** — domain tree grown from `domain` paths with live counts; drag & drop (with undo), rename branch, create sub-domains; the page title is the current domain name
-- **By assistant** — assistant rail from the ledger's 「助手」 column, grouped by the 「智能体项目」 column, header reads `device · assistant` (missing device falls back to `MBP14`)
+- **By assistant** — assistant rail from the ledger's 「助手」 column, grouped by the 「智能体项目」 column, header reads `device · assistant` (missing device falls back to `MBP14`). The rail is narrower (no hierarchy); a work that has its own ledger anchor no longer inherits child-document anchors on this page
 - **Compact rows** — title, status, priority badge (hidden when unset), latest activity (mtime → today / yesterday / N days ago), ↗ open note in split, › detail page
-- **Detail page** — next-step editor, review / stale / domain / parent grid, task checklist (ticking writes the `- [ ]` line back to the note body), related sessions, child documents, archive flag; status / priority / domain / parent still edit in place
+- **Detail page** — next-step editor, review / stale / domain / parent grid, task checklist (ticking writes the `- [ ]` line back to the note body), related sessions, child documents — one card per row; the review date commits on blur / Enter and accepts years 2000–2100 only; status / priority / domain / parent still edit in place
 - **Search** — title filter in the topbar, applies to all three tabs, IME-safe
-- **Sessions (read-only)** — goal-guard sessions hang onto works via document anchors; a Feishu 「会话登记」 ledger can be attached through lark-cli. Both degrade gracefully: unavailable means hidden, nothing breaks
+- **Sessions (read-only)** — goal-guard sessions hang onto works via document anchors; a Feishu 「会话登记」 ledger can be attached through lark-cli. The assistant page tells apart three ledger states: not configured (with an 「打开设置 →」 button) / read failed (with a retry button) / ready but empty; both degrade gracefully
 - **Theme friendly** — only Obsidian theme variables, follows light/dark; container queries adapt to sidebars
 
 ## Install
@@ -36,7 +36,7 @@ Fill four fields in the plugin settings (lark-cli path / base token / table id /
 
 ```bash
 npm install
-npm test          # 71 unit tests
+npm test          # 76 unit tests
 npm run build     # type check + bundle
 npm run install:vault -- <vault path>   # build & copy into a vault
 ```
@@ -63,11 +63,11 @@ ProgressDeck 是一个 Obsidian 工作进展工作台插件，用来跟进**并�
 
 - **聚焦工作（默认页签）**：列出优先级为「高」的工作；任意后代为高优先级时，祖先一路带入（显示为弱化的「父工作」行）。可切换「高优先级 / 全部未结项」；全局开关「显示已完成 / 搁置」默认关，列表、左栏计数与空态同一口径
 - **主题域**：域树由 `domain` 路径自动生长并带计数；拖放归域（带撤销）、右键重命名、两个入口新建子域；页面标题即当前域名
-- **智能体**：左栏取台账「助手」列，主区按「智能体项目」列分组，标题为 `设备 · 智能体`（缺设备默认 `MBP14`）
+- **智能体**：左栏取台账「助手」列（无分级，栏宽收窄约 1/3），主区按「智能体项目」列分组，标题为 `设备 · 智能体`（缺设备默认 `MBP14`）；工作自身有锚定行时，此页不再把子文档锚算到父工作上
 - **列表行**：只留标题、状态、优先级徽标（未设不显示）、最新动静（修改时间 → 今天 / 昨天 / N 天前）、↗ 分屏打开文档、› 详情
-- **详情页**：下一步输入大卡、回顾日期 / 静默 / 所属域 / 父工作四格、任务清单（勾选直接写回正文 `- [ ]` 对应行）、关联会话、相关资料（子文档）、存档；状态 / 优先级 / 域 / 父工作仍可就地写回属性
+- **详情页**：下一步输入大卡、回顾日期 / 静默 / 所属域 / 父工作四格、任务清单（勾选直接写回正文 `- [ ]` 对应行）、关联会话、相关资料（子文档）各占一行；回顾日期失焦 / 回车才写回、年份限 2000–2100；状态 / 优先级 / 域 / 父工作仍可就地写回属性
 - **搜索**：顶栏「按标题筛选」，三页通用，兼容输入法
-- **会话（只读）**：goal-guard 会话按锚定文档挂接；飞书「会话登记」台账按「OB锚定文档」列（指本地 Obsidian 文档）经 lark-cli 挂接（user 优先 bot 兜底、10 分钟缓存）。两源都不可用时自动隐藏，工作台照常
+- **会话（只读）**：goal-guard 会话按锚定文档挂接；飞书「会话登记」台账按「OB锚定文档」列（指本地 Obsidian 文档）经 lark-cli 挂接（user 优先 bot 兜底、10 分钟缓存）。智能体页区分三种台账状态——未配置（带「打开设置 →」）/ 读取失败（带「刷新重试」）/ 正常为空，左栏与详情页关联会话同源提示；两源都不可用时自动降级，工作台照常
 - **布局**：只用 Obsidian 主题变量（深浅色跟随）；三栏 → 单栏自适应，塞进侧边栏也能用
 
 ### 安装
@@ -83,7 +83,7 @@ ProgressDeck 是一个 Obsidian 工作进展工作台插件，用来跟进**并�
 
 ```bash
 npm install
-npm test          # 71 项单元测试
+npm test          # 76 项单元测试
 npm run build     # 类型检查 + 打包
 npm run install:vault -- <库路径>   # 构建并装进某个库
 ```

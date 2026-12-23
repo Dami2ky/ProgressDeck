@@ -3,8 +3,21 @@
  * 聚焦工作 / 主题域 / 智能体 三页签 + 统一的口径开关 + 工作详情页。
  * 只负责界面状态和事件；所有数字由 model 派生，所有 HTML 由 templates 生成。
  */
-import { App, ItemView, Menu, Modal, TFile, WorkspaceLeaf } from 'obsidian';
-import { assistantNames, Computed, compute, PriorityName, runChecks, Settings, Snapshot, StatusName } from './model';
+import { App, ItemView, Menu, Modal, Notice, TFile, WorkspaceLeaf } from 'obsidian';
+import {
+	assistantNames,
+	Computed,
+	compute,
+	formatDate,
+	parseReviewInput,
+	PriorityName,
+	REVIEW_YEAR_MAX,
+	REVIEW_YEAR_MIN,
+	runChecks,
+	Settings,
+	Snapshot,
+	StatusName,
+} from './model';
 import { initialUi, UiState } from './templates';
 import * as T from './templates';
 
@@ -83,6 +96,7 @@ export class ProgressDeckView extends ItemView {
 		this.registerDomEvent(this.rootEl, 'input', this.onInput);
 		this.registerDomEvent(this.rootEl, 'compositionend', this.onCompositionEnd as EventListener);
 		this.registerDomEvent(this.rootEl, 'change', this.onChange);
+		this.registerDomEvent(this.rootEl, 'focusout', this.onFocusOut);
 		this.registerDomEvent(this.rootEl, 'keydown', this.onKeydown);
 		this.registerDomEvent(this.rootEl, 'dragstart', this.onDragStart as EventListener);
 		this.registerDomEvent(this.rootEl, 'dragover', this.onDragOver as EventListener);
@@ -110,6 +124,7 @@ export class ProgressDeckView extends ItemView {
 					domainPaths: snapshot.domainPaths,
 					sessions: snapshot.sessions,
 					feishuSessions: snapshot.feishuSessions,
+					ledgerState: snapshot.ledgerState,
 					remindAt: s.remindAt,
 					hardCap: s.hardCap,
 					staleDays: s.staleDays,
@@ -137,9 +152,52 @@ export class ProgressDeckView extends ItemView {
 		const side = T.sideHtml(g, this.ui);
 		this.html('.pd-side-slot', side);
 		root.classList.toggle('pd-noside', !side);
+		// 智能体页左栏只有一层（无分级），收窄约 1/3；主题域左栏保持原宽
+		root.classList.toggle('pd-side-narrow', this.ui.tab === 'assistant' && !!side);
+		// 重绘保护：重写 innerHTML 前记住聚焦的输入控件，重写后把焦点与光标位置还回去（0.9.1）
+		const restore = this.captureFocus(content);
 		content.innerHTML = T.contentHtml(g, this.ui);
+		restore();
 		this.html('.pd-checkline', this.checklineHtml(g));
 		if (keepScroll) content.scrollTop = top;
+	}
+
+	/** 记下主区内当前聚焦的表单控件（选择器 + 光标区间）；返回一个在重绘后恢复它的函数。 */
+	private captureFocus(content: HTMLElement): () => void {
+		const active = document.activeElement;
+		if (
+			!(active instanceof HTMLInputElement) &&
+			!(active instanceof HTMLSelectElement) &&
+			!(active instanceof HTMLTextAreaElement)
+		) {
+			return () => {};
+		}
+		if (!content.contains(active)) return () => {};
+		const d = active.dataset;
+		const esc = (v: string) => v.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+		let sel: string | null = null;
+		if (d.edit !== undefined && d.path !== undefined) sel = `[data-edit="${esc(d.edit)}"][data-path="${esc(d.path)}"]`;
+		else if (d.task !== undefined && d.path !== undefined) sel = `input[data-task="${esc(d.task)}"][data-path="${esc(d.path)}"]`;
+		if (!sel) return () => {};
+		const start = active instanceof HTMLInputElement && active.type !== 'checkbox' && active.type !== 'date' ? active.selectionStart : null;
+		const end = active instanceof HTMLInputElement && active.type !== 'checkbox' && active.type !== 'date' ? active.selectionEnd : null;
+		const type = active.type;
+		const path = active.dataset.path;
+		const edit = active.dataset.edit;
+		return () => {
+			const next = content.querySelector(sel!) as HTMLElement | null;
+			if (!next) return;
+			// 只在同一个控件还在时恢复（例：日期输入期间重绘，不把焦点跳到别的元素）
+			if (next instanceof HTMLInputElement && path !== undefined && edit !== undefined && (next.dataset.path !== path || next.dataset.edit !== edit)) return;
+			next.focus();
+			if (next instanceof HTMLInputElement && start !== null && end !== null && type !== 'date' && type !== 'checkbox') {
+				try {
+					next.setSelectionRange(start, end);
+				} catch {
+					/* 某些 input 类型不支持选区，忽略 */
+				}
+			}
+		};
 	}
 
 	private checklineHtml(g: Computed): string {
@@ -291,11 +349,40 @@ export class ProgressDeckView extends ItemView {
 		else if (ds.edit === 'domain') void this.host.patchWork(p, { domain: el.value || null });
 		else if (ds.edit === 'parent') void this.host.patchWork(p, { parent: el.value || null });
 		else if (ds.edit === 'next') void this.host.patchWork(p, { next: el.value.trim() });
-		else if (ds.edit === 'review') void this.host.patchWork(p, { review: el.value || null });
+		// review（下次回顾）不在这里提交：日期分段输入中途会触发 change（残值如 0002-12-02），
+		// 0.9.1 起改为编辑结束（失焦 / 回车）才校验并写回，见 commitReview。
 	};
 
+	/** 日期输入失焦（编辑结束）：校验年份 2000–2100，合法才写回；非法回退显示、不写文档。 */
+	private onFocusOut = (ev: FocusEvent): void => {
+		const el = ev.target;
+		if (!(el instanceof HTMLInputElement)) return;
+		if (el.dataset.edit !== 'review' || !el.dataset.path) return;
+		this.commitReview(el, el.dataset.path);
+	};
+
+	private commitReview(el: HTMLInputElement, path: string): void {
+		const w = this.host.snapshot?.works.find(x => x.path === path);
+		const before = w?.review ? formatDate(w.review) : '';
+		const raw = el.value;
+		if (raw === before) return;
+		const parsed = parseReviewInput(raw);
+		if (!parsed.ok) {
+			new Notice(`ProgressDeck：回顾日期年份需在 ${REVIEW_YEAR_MIN}–${REVIEW_YEAR_MAX} 之间，未保存`);
+			el.value = before;
+			return;
+		}
+		void this.host.patchWork(path, { review: parsed.value });
+	}
+
 	private onKeydown = (ev: KeyboardEvent): void => {
-		if (ev.key === 'Escape' && !(ev.target instanceof HTMLInputElement) && !(ev.target instanceof HTMLSelectElement)) {
+		const target = ev.target;
+		if (ev.key === 'Enter' && target instanceof HTMLInputElement && target.dataset.edit === 'review') {
+			ev.preventDefault();
+			target.blur(); // 失焦即提交（见 onFocusOut）
+			return;
+		}
+		if (ev.key === 'Escape' && !(target instanceof HTMLInputElement) && !(target instanceof HTMLSelectElement)) {
 			if (this.ui.work) this.back();
 		}
 	};

@@ -85,6 +85,8 @@
 	width: 232px; flex-shrink: 0; background: var(--pd-surface-2);
 	border-right: 1px solid var(--pd-border); padding: 16px 10px 24px; overflow-y: auto;
 }
+/* 智能体页左栏没有分级，收窄约 1/3（0.9.1）；主题域左栏保持原宽 */
+.pd.pd-side-narrow .pd-sidebar { width: 156px; }
 .pd-noside .pd-sidebar { display: none; }
 .pd-content { flex: 1; min-width: 0; overflow-y: auto; padding: 26px 34px 64px; }
 .pd-page { max-width: 880px; margin: 0 auto; }
@@ -195,10 +197,18 @@
 .pd-dhead { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--pd-muted); letter-spacing: 0.02em; padding: 0 2px 7px; }
 .pd-dhead .pd-cnt { font-weight: 500; color: var(--pd-faint); }
 .pd-dhead::after { content: ''; flex: 1; height: 1px; background: var(--pd-border); }
+/* 主题域页：无子域的顶级域组标题放大（0.9.1）；带子域的仍用上面的常规字号 */
+.pd-dhead.pd-dhead-lg { font-size: 15px; color: var(--pd-text); padding: 2px 2px 8px; letter-spacing: 0.01em; }
 
 .pd-empty { padding: 48px 20px; text-align: center; color: var(--pd-muted); }
 .pd-empty b { display: block; font-size: 14px; color: var(--pd-text); margin-bottom: 6px; }
 .pd-hint { font-size: 12.5px; color: var(--pd-faint); }
+.pd-empty-acts { display: flex; gap: 8px; justify-content: center; margin-top: 12px; flex-wrap: wrap; }
+.pd-empty-act {
+	font-size: 12.5px; padding: 5px 12px; border-radius: 7px; cursor: pointer;
+	color: var(--pd-accent); background: var(--pd-accent-soft); border: 1px solid transparent; transition: 0.12s;
+}
+.pd-empty-act:hover { border-color: var(--pd-accent); }
 .pd-small-empty { font-size: 12.5px; color: var(--pd-faint); padding: 4px 0 2px; }
 
 /* ---------- 详情 ---------- */
@@ -236,7 +246,8 @@
 .pd-val.warn { color: var(--pd-amber); }
 .pd-inline-sel { width: 100%; border: 0; background: transparent; font-size: 13px; font-weight: 600; padding: 0; outline: none; cursor: pointer; }
 .pd-date { width: 100%; border: 0; background: transparent; font-size: 13px; font-weight: 600; padding: 0; outline: none; }
-.pd-detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+/* 任务清单 / 关联会话 / 相关资料：单列、各自独占一行（0.9.1 撤掉两列网格与「存档」卡） */
+.pd-detail-grid { display: grid; grid-template-columns: 1fr; gap: 14px; align-items: start; }
 .pd-card { background: var(--pd-surface); border: 1px solid var(--pd-border); border-radius: 12px; padding: 13px 15px; }
 .pd-card-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 600; color: var(--pd-muted); letter-spacing: 0.03em; margin-bottom: 8px; }
 .pd-mini { font-weight: 500; color: var(--pd-faint); font-size: 11.5px; font-variant-numeric: tabular-nums; }
@@ -254,7 +265,6 @@
 .pd-rel { display: flex; align-items: center; gap: 8px; padding: 6px 0; font-size: 13px; cursor: pointer; }
 .pd-kind { font-size: 10.5px; color: var(--pd-muted); border: 1px solid var(--pd-border); border-radius: 4px; padding: 1px 5px; flex-shrink: 0; }
 .pd-rtitle { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pd-archive-line { margin-top: 9px; padding-top: 9px; border-top: 1px dashed var(--pd-border); font-size: 12px; color: var(--pd-muted); }
 
 /* ---------- 底部校验 ---------- */
 .pd-checkline {
@@ -277,6 +287,7 @@
 @container (max-width: 640px) {
 	.pd-content { padding: 18px 16px 48px; }
 	.pd-sidebar { width: 180px; }
+	.pd.pd-side-narrow .pd-sidebar { width: 132px; }
 	.pd-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 	.pd-detail-grid { grid-template-columns: 1fr; }
 	.pd-row-right .pd-row-domain { display: none; }

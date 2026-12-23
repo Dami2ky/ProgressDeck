@@ -23,6 +23,7 @@ import {
 	pickActiveFeishu,
 	runChecks,
 	silentDays,
+	workAssistantMeta,
 	workAssistants,
 	Work,
 } from '../src/model';
@@ -478,7 +479,7 @@ test('groupInnerSort：子域之间按子域内最高优先级排，同档按名
 	assert.deepEqual(groupInnerSort(tied, '家庭日常').map(w => w.path), ['华科高.md', '足球高.md']);
 });
 
-test('workAssistants：锚能 reach 的工作收进助手集合，并集去重，无助手会话不参与（0.8.0）', () => {
+test('workAssistants（0.9.1 收紧）：父工作自身有锚定行时不再吸收子文档锚；无自身锚时才继承子文档', () => {
 	// 父工作挂上子文档，sessionReach 的「锚在子文档 → 父也挂到」才有数据可用
 	const w = work({ path: '父.md', children: [{ path: '子.md', title: '子.md', mtime: at(1) }] });
 	const child = work({ path: '子.md', parentPath: '父.md' });
@@ -493,14 +494,53 @@ test('workAssistants：锚能 reach 的工作收进助手集合，并集去重�
 	});
 	const rows = [
 		fs('本锚', 'ZCode', '父.md'),
-		fs('子锚', 'WorkBuddy', '子.md'), // 锚在子文档：sessionReach 让父工作也挂到
+		fs('子锚', 'WorkBuddy', '子.md'), // 锚在子文档：父工作自身有锚定行（ZCode 本锚）→ 不再吸收
 		fs('重复', 'ZCode', '父.md'), // 同助手第二次出现：去重
 		fs('没填助手', '', '父.md'), // 未填助手的台账行：不参与
 		fs('没登记锚', 'Hermes', null), // 纯手工行无锚：reach 不到
 	];
-	assert.deepEqual(workAssistants(w, rows), ['ZCode', 'WorkBuddy']);
-	// 子工作：命中自己的锚（WorkBuddy）+ 父的锚沿层继承（ZCode，0.6.9 会话沿层继承口径）
+	assert.deepEqual(workAssistants(w, rows), ['ZCode']);
+	// 子工作：命中自己的锚（WorkBuddy）+ 父的锚沿层继承（ZCode，0.6.9 会话沿层继承口径不变）
 	assert.deepEqual(workAssistants(child, rows), ['ZCode', 'WorkBuddy']);
+
+	// 父工作自身没有任何锚定行 → 仍继承子文档的锚（这一档保留）
+	const noOwnRows = [fs('子锚', 'Claudian', '子.md'), fs('没登记锚', 'Hermes', null)];
+	assert.deepEqual(workAssistants(w, noOwnRows), ['Claudian']);
+	// 自身锚定行没填助手也算「有锚定行」：子文档锚不再吸进来
+	const ownNoAssistant = [fs('本锚无助手', '', '父.md'), fs('子锚', 'WorkBuddy', '子.md')];
+	assert.deepEqual(workAssistants(w, ownNoAssistant), []);
+});
+
+test('workAssistantMeta（0.9.1 收紧）：分组/设备只取落选后仍有效的行，子文档锚不参与', () => {
+	const w = work({ path: '父.md', children: [{ path: '子.md', title: '子.md', mtime: at(1) }] });
+	const rows: FeishuSession[] = [
+		{
+			name: '本锚',
+			assistant: 'WorkBuddy',
+			status: '活跃',
+			anchorPath: '父.md',
+			sessionId: 'sid-1',
+			goal: '',
+			device: 'MBP14',
+			project: '个人助理',
+		},
+		{
+			name: '子锚',
+			assistant: 'Claudian',
+			status: '活跃',
+			anchorPath: '子.md',
+			sessionId: 'sid-2',
+			goal: '',
+			device: 'ECS',
+			project: '资料整理',
+		},
+	];
+	// 自身有锚定行：子文档锚（Claudian / 资料整理 / ECS）不再挂到父工作
+	assert.deepEqual(workAssistants(w, rows), ['WorkBuddy']);
+	assert.deepEqual(workAssistantMeta(w, 'WorkBuddy', rows), { project: '个人助理', device: 'MBP14' });
+	// 父工作无自身锚时仍按子文档锚取元数据
+	const noOwn: FeishuSession[] = [rows[1]];
+	assert.deepEqual(workAssistantMeta(w, 'Claudian', noOwn), { project: '资料整理', device: 'ECS' });
 });
 
 test('compute：byAssistant 并集分组 + 无会话组（0.8.0）', () => {

@@ -113,6 +113,15 @@ export const DEFAULT_SETTINGS: Settings = {
 	larkProfile: '',
 };
 
+/**
+ * 飞书会话登记台账的读取状态（0.9.1）：让「未配置 / 读取失败 / 正常为空」三态在界面上可区分。
+ * - unconfigured：设置里 lark-cli 路径 / Base Token / 表 ID 有缺项，从未发起读取
+ * - loading：已配置，首次读取（或重试）进行中，尚无结果
+ * - error：lark-cli 调用失败或返回 ok=false（user / bot 两档都失败）
+ * - ready：读取成功（可能 0 行，那是正常的空）
+ */
+export type LedgerState = 'unconfigured' | 'loading' | 'error' | 'ready';
+
 /** 插件从库里读出的一轮数据，交给视图去算、去画。 */
 export interface Snapshot {
 	works: Work[];
@@ -122,6 +131,8 @@ export interface Snapshot {
 	sessions: GuardSession[];
 	/** 飞书台账会话（P3 增强，只读；未配置/读取失败/缓存未热为空数组） */
 	feishuSessions: FeishuSession[];
+	/** 台账读取状态（0.9.1）；旧快照没有时按「读取成功」处理以保持兼容 */
+	ledgerState?: LedgerState;
 	builtAt: number;
 }
 
@@ -143,6 +154,28 @@ export function calendarDays(from: Date, to: Date): number {
 export function formatDate(d: Date): string {
 	const pad = (n: number) => String(n).padStart(2, '0');
 	return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+export const REVIEW_YEAR_MIN = 2000;
+export const REVIEW_YEAR_MAX = 2100;
+
+/**
+ * 详情页「下次回顾」日期输入的校验（0.9.1）：
+ * 空串 → 清空（合法）；否则必须是 YYYY-MM-DD 的真实日历日，且年份在 2000–2100 之间。
+ * 分段输入中途的残值（如 0002-12-02）一律判为非法、不写回文档。
+ */
+export function parseReviewInput(raw: string): { ok: true; value: string | null } | { ok: false } {
+	const v = (raw ?? '').trim();
+	if (!v) return { ok: true, value: null };
+	const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
+	if (!m) return { ok: false };
+	const y = Number(m[1]);
+	const mo = Number(m[2]);
+	const d = Number(m[3]);
+	if (y < REVIEW_YEAR_MIN || y > REVIEW_YEAR_MAX) return { ok: false };
+	const dt = new Date(y, mo - 1, d);
+	if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return { ok: false };
+	return { ok: true, value: v };
 }
 
 /* ---------- 单项工作的派生信号 ---------- */
@@ -291,6 +324,8 @@ export interface ComputeOptions {
 	sessions?: GuardSession[];
 	/** 飞书台账会话（P3 增强，只读） */
 	feishuSessions?: FeishuSession[];
+	/** 台账读取状态（0.9.1）：决定智能体页与详情页的空态文案 */
+	ledgerState?: LedgerState;
 	remindAt: number;
 	hardCap: number;
 	staleDays: number;
@@ -308,6 +343,8 @@ export interface Computed {
 	sessions?: GuardSession[];
 	/** 飞书台账会话（P3 增强，只读透传） */
 	feishuSessions?: FeishuSession[];
+	/** 台账读取状态（0.9.1，只读透传） */
+	ledgerState?: LedgerState;
 	tree: TreeNode[];
 	rootCount: number;
 	rootLevel: 'ok' | 'warn' | 'over';
@@ -349,6 +386,7 @@ export function compute(works: readonly Work[], opts: ComputeOptions): Computed 
 		unarchived: list.filter(w => w.status === '完成' && !w.archived).sort((a, b) => b.mtime - a.mtime),
 		sessions: opts.sessions,
 		feishuSessions: opts.feishuSessions,
+		ledgerState: opts.ledgerState,
 		tree,
 		rootCount,
 		rootLevel: rootCount > opts.hardCap ? 'over' : rootCount > opts.remindAt ? 'warn' : 'ok',
@@ -551,16 +589,34 @@ export function sessionReach(anchor: string | null | undefined, w: Work): boolea
 export const NO_ASSISTANT = '__pdnone__';
 
 /**
- * 一篇工作挂到的助手集合（0.8.0，按助手分类的派生键）：
- * 台账里锚能 reach 本工作的会话的「助手」并集；纯 goal-guard 会话与未填助手的台账行不参与（没有助手数据）。
- * 会话卡用同一个 sessionReach 口径——锚在子文档的会话，父工作也算挂到。
+ * 智能体页（0.9.1 收紧）的助手归属口径：一篇工作能靠哪些台账行算到某个助手头上。
+ * 收窄的只有「锚在子文档」这一条路径：
+ * - 工作自身有锚定行（任意一条台账行锚在本工作上）→ 只认本工作与父工作的锚，不再吸收子文档的锚；
+ * - 工作自身没有锚定行 → 仍吸收子文档的锚（父工作不丢子文档进展，这一档保留）。
+ * 「锚=父工作」的子工作继承、详情页「关联会话」的 sessionReach 口径均不变。
+ */
+function assistantRowsFor(w: Work, feishu: readonly FeishuSession[]): FeishuSession[] {
+	const hasOwn = feishu.some(s => anchorMatchesWork(s.anchorPath, w.path));
+	const out: FeishuSession[] = [];
+	for (const s of feishu) {
+		if (anchorMatchesWork(s.anchorPath, w.path)) out.push(s);
+		else if (w.parentPath && anchorMatchesWork(s.anchorPath, w.parentPath)) out.push(s);
+		else if (!hasOwn && w.children.some(c => anchorMatchesWork(s.anchorPath, c.path))) out.push(s);
+	}
+	return out;
+}
+
+/**
+ * 一篇工作挂到的助手集合（智能体页的派生键；0.9.1 起按收紧口径，见 assistantRowsFor）：
+ * 台账「助手」字段的并集；纯 goal-guard 会话与未填助手的台账行不参与（没有助手数据）。
+ * 详情页「关联会话」仍用 sessionReach 的宽口径（锚在子文档的会话，父工作也算挂到）。
  */
 export function workAssistants(w: Work, feishu: readonly FeishuSession[]): string[] {
 	const out: string[] = [];
-	for (const s of feishu) {
+	for (const s of assistantRowsFor(w, feishu)) {
 		const a = s.assistant?.trim();
 		if (!a) continue;
-		if (sessionReach(s.anchorPath, w) && !out.includes(a)) out.push(a);
+		if (!out.includes(a)) out.push(a);
 	}
 	return out;
 }
@@ -716,9 +772,9 @@ export interface WorkAssistantMeta {
 export function workAssistantMeta(w: Work, assistant: string, feishu: readonly FeishuSession[]): WorkAssistantMeta {
 	let project: string | null = null;
 	const devices: string[] = [];
-	for (const s of feishu) {
+	// 与 workAssistants 同一口径（0.9.1 收紧）：落选的行不能拿来当分组 / 设备来源
+	for (const s of assistantRowsFor(w, feishu)) {
 		if ((s.assistant ?? '').trim() !== assistant) continue;
-		if (!sessionReach(s.anchorPath, w)) continue;
 		const p = (s.project ?? '').trim();
 		if (p && !project) project = p;
 		for (const dv of (s.device ?? '').split('/').map(x => x.trim()).filter(Boolean)) {

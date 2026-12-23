@@ -202,18 +202,33 @@ function runOnce(cp: ChildProcess, cfg: FeishuConfig, identity: 'user' | 'bot'):
 	});
 }
 
-/** 读台账：user 优先，失败或 ok=false 退 bot；两档都失败 → 空数组（降级）。 */
-export async function readFeishuSessions(cfg: FeishuConfig): Promise<FeishuSession[]> {
+export interface LedgerReadResult {
+	/** 读取是否成功（user 或 bot 任一身份拿到 ok=true 的返回） */
+	ok: boolean;
+	sessions: FeishuSession[];
+}
+
+/**
+ * 读台账并带回成功 / 失败标记（0.9.1）：调用方据此区分「读取失败」与「台账正常为空」。
+ * user 优先，失败或 ok=false 退 bot；两档都失败 → ok=false + 空数组。
+ * 设置缺项 / 非桌面端（没有 child_process）也按失败返回（未配置由调用方先判掉）。
+ */
+export async function readFeishuLedger(cfg: FeishuConfig): Promise<LedgerReadResult> {
 	const cp = childProcess();
-	if (!cp || !cfg.cliPath || !cfg.baseToken || !cfg.tableId) return [];
+	if (!cp || !cfg.cliPath || !cfg.baseToken || !cfg.tableId) return { ok: false, sessions: [] };
 	for (const identity of ['user' as const, 'bot' as const]) {
 		try {
 			const text = await runOnce(cp, cfg, identity);
 			const parsed = parseRecordList(text);
-			if (parsed.ok) return parsed.sessions;
+			if (parsed.ok) return { ok: true, sessions: parsed.sessions };
 		} catch {
 			// 这一档身份失败 → 下一档
 		}
 	}
-	return [];
+	return { ok: false, sessions: [] };
+}
+
+/** 读台账：只取会话列表（降级为空数组）。需要区分失败与空的调用方用 readFeishuLedger。 */
+export async function readFeishuSessions(cfg: FeishuConfig): Promise<FeishuSession[]> {
+	return (await readFeishuLedger(cfg)).sessions;
 }

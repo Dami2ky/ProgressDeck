@@ -3,9 +3,9 @@
  * 以 vault 里的文档为唯一真相源：status 在四档里的文档是「工作」，进展全部由文档字段派生。
  */
 import { getAllTags, MetadataCache, Notice, Plugin, TFile } from 'obsidian';
-import { DEFAULT_SETTINGS, PriorityName, Settings, Snapshot, StatusName, pickActiveFeishu } from './src/model';
+import { DEFAULT_SETTINGS, LedgerState, PriorityName, Settings, Snapshot, StatusName, pickActiveFeishu } from './src/model';
 import { readGuardSessionsHome } from './src/goalGuardReader';
-import { FeishuConfig, FeishuSession, readFeishuSessions } from './src/feishuReader';
+import { FeishuConfig, FeishuSession, readFeishuLedger } from './src/feishuReader';
 import { ProgressDeckSettingTab } from './src/settings';
 import { collectWorks, extractMeta, ReaderDeps, toggleChecklistInText } from './src/vaultReader';
 import { ProgressDeckView } from './src/view';
@@ -16,9 +16,11 @@ export default class ProgressDeckPlugin extends Plugin {
 
 	private timer: number | null = null;
 	private buildId = 0;
-	// 飞书台账缓存：10 分钟内复用，过期后台重读
-	private feishuCache: { key: string; at: number; sessions: FeishuSession[] } | null = null;
+	// 飞书台账缓存：成功结果 10 分钟内复用；失败结果 60 秒后允许重试（避免每次重画都刷 lark-cli）
+	private feishuCache: { key: string; at: number; sessions: FeishuSession[]; ok: boolean } | null = null;
 	private feishuInFlight = false;
+	// 台账读取状态（0.9.1）：未配置 / 读取中 / 读取失败 / 读取成功——界面三态提示的依据
+	private ledgerState: LedgerState = 'unconfigured';
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
@@ -75,9 +77,11 @@ export default class ProgressDeckPlugin extends Plugin {
 		const domainPaths = [...new Set(works.map(w => w.domain).filter((d): d is string => !!d))];
 		const sessions = readGuardSessionsHome();
 		// 台账消费规则：滤掉「删除」报废行、同 session ID 只留一条（0.6.7）；缓存保持原始数据
-		const feishuSessions = pickActiveFeishu(this.feishuSessions());
+		const rawFeishu = this.feishuSessions();
+		const ledgerState = this.ledgerState;
+		const feishuSessions = pickActiveFeishu(rawFeishu);
 		if (id !== this.buildId) return; // 期间又来了更新的一轮，这轮作废
-		this.snapshot = { works, domainPaths, sessions, feishuSessions, builtAt: Date.now() };
+		this.snapshot = { works, domainPaths, sessions, feishuSessions, ledgerState, builtAt: Date.now() };
 		} catch (error) {
 			console.error('[ProgressDeck] 读取失败', error);
 			return;
@@ -98,45 +102,70 @@ export default class ProgressDeckPlugin extends Plugin {
 		await this.rebuild();
 		const cfg = this.feishuConfig();
 		if (cfg) {
+			const key = JSON.stringify(cfg);
 			try {
-				const sessions = await readFeishuSessions(cfg);
-				this.feishuCache = { key: JSON.stringify(cfg), at: Date.now(), sessions };
+				const res = await readFeishuLedger(cfg);
+				this.feishuCache = { key, at: Date.now(), sessions: res.sessions, ok: res.ok };
+				this.ledgerState = res.ok ? 'ready' : 'error';
 			} catch {
-				// 飞书读取失败不阻塞刷新，降级隐藏
+				// 飞书读取失败不阻塞刷新，但状态要如实记下（界面按「读取失败」提示）
+				this.feishuCache = { key, at: Date.now(), sessions: [], ok: false };
+				this.ledgerState = 'error';
 			}
 			await this.rebuild();
 		}
 		new Notice('ProgressDeck 已刷新', 1500);
 	}
 
-	/** 飞书台账：四项设置都填了才启用；10 分钟缓存，过期后台重读、读完重画。 */
+	/** 飞书台账：三项设置（lark-cli 路径 / Base Token / 表 ID）都填了才启用，缺一项视为未配置。 */
 	private feishuConfig(): FeishuConfig | null {
 		const { larkCliPath, feishuBaseToken, feishuTableId, larkProfile } = this.settings;
 		if (!larkCliPath || !feishuBaseToken || !feishuTableId) return null;
 		return { cliPath: larkCliPath, baseToken: feishuBaseToken, tableId: feishuTableId, profile: larkProfile };
 	}
 
+	/**
+	 * 飞书台账：三项设置（lark-cli 路径 / Base Token / 表 ID）都填了才启用；
+	 * 成功结果 10 分钟缓存，失败结果 60 秒后可重试，过期后台重读、读完重画。
+	 * 同步维护 ledgerState：unconfigured / loading / error / ready。
+	 */
 	private feishuSessions(): FeishuSession[] {
 		const cfg = this.feishuConfig();
-		if (!cfg) return [];
+		if (!cfg) {
+			this.ledgerState = 'unconfigured';
+			return [];
+		}
 		const key = JSON.stringify(cfg);
 		const now = Date.now();
-		if (this.feishuCache && this.feishuCache.key === key && now - this.feishuCache.at < 10 * 60 * 1000) {
-			return this.feishuCache.sessions;
+		const cached = this.feishuCache;
+		if (cached && cached.key === key) {
+			const ttl = cached.ok ? 10 * 60 * 1000 : 60 * 1000;
+			if (now - cached.at < ttl) {
+				this.ledgerState = cached.ok ? 'ready' : 'error';
+				return cached.sessions;
+			}
 		}
 		if (!this.feishuInFlight) {
 			this.feishuInFlight = true;
-			void readFeishuSessions(cfg)
-				.then(sessions => {
-					this.feishuCache = { key, at: Date.now(), sessions };
-					this.scheduleRefresh(0); // 拿到台账后重画一次
-				})
-				.catch(() => {})
+			const store = (res: { sessions: FeishuSession[]; ok: boolean }) => {
+				this.feishuCache = { key, at: Date.now(), sessions: res.sessions, ok: res.ok };
+				this.ledgerState = res.ok ? 'ready' : 'error';
+				this.scheduleRefresh(0); // 拿到台账后重画一次
+			};
+			void readFeishuLedger(cfg)
+				.then(store)
+				.catch(() => store({ sessions: [], ok: false }))
 				.then(() => {
 					this.feishuInFlight = false;
 				});
 		}
-		return this.feishuCache?.key === key ? this.feishuCache.sessions : [];
+		if (cached && cached.key === key) {
+			// 过期重读期间先用旧结果顶着（不闪空）
+			this.ledgerState = cached.ok ? 'ready' : 'error';
+			return cached.sessions;
+		}
+		this.ledgerState = 'loading';
+		return [];
 	}
 
 	/**
