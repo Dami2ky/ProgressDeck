@@ -4,6 +4,7 @@
  */
 import { App, PluginSettingTab, Setting } from 'obsidian';
 import type ProgressDeckPlugin from '../main';
+import { DEFAULT_SHARED_ASSISTANTS } from './model';
 import { normalizeRootTags, topLevelTags } from './vaultReader';
 
 export class ProgressDeckSettingTab extends PluginSettingTab {
@@ -122,6 +123,22 @@ export class ProgressDeckSettingTab extends PluginSettingTab {
 				text.setValue(s.larkProfile);
 				text.onChange(async value => {
 					s.larkProfile = value.trim();
+					await save();
+				});
+			});
+		new Setting(containerEl)
+			.setName('共享多端助手')
+			.setDesc(
+				'这些助手在多台设备上是同一份数据（如 豆包工作），按「助手」合并为一个智能体；其余助手按「助手 × 设备」拆成独立实例（如 Hermes 分 MBP14 / ECS 两个）。逗号分隔，默认：豆包工作',
+			)
+			.addText(text => {
+				text.setPlaceholder('豆包工作')
+					.setValue((s.sharedAssistants ?? DEFAULT_SHARED_ASSISTANTS).join(', '));
+				text.onChange(async value => {
+					s.sharedAssistants = value
+						.split(/[,，、\s]+/)
+						.map(x => x.trim())
+						.filter(Boolean);
 					await save();
 				});
 			});

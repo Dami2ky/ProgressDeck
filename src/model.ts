@@ -100,6 +100,8 @@ export interface Settings {
 	feishuBaseToken: string;
 	feishuTableId: string;
 	larkProfile: string;
+	/** 共享多端助手（0.9.4）：名单内的助手在多台设备上是同一份数据，按「助手」合并为一个智能体；其余按「助手 × 设备」拆实例 */
+	sharedAssistants: string[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -111,6 +113,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	feishuBaseToken: '',
 	feishuTableId: '',
 	larkProfile: '',
+	sharedAssistants: ['豆包工作'],
 };
 
 /**
@@ -326,6 +329,8 @@ export interface ComputeOptions {
 	feishuSessions?: FeishuSession[];
 	/** 台账读取状态（0.9.1）：决定智能体页与详情页的空态文案 */
 	ledgerState?: LedgerState;
+	/** 共享多端助手（0.9.4）：缺省用 DEFAULT_SHARED_ASSISTANTS（豆包工作） */
+	sharedAssistants?: readonly string[];
 	remindAt: number;
 	hardCap: number;
 	staleDays: number;
@@ -363,13 +368,14 @@ export function compute(works: readonly Work[], opts: ComputeOptions): Computed 
 	for (const s of STATUS) byStatus[s.name] = list.filter(w => w.status === s.name);
 	const tree = buildTree(opts.domainPaths, opts.rootTags, list);
 	const rootCount = tree.length;
-	// 助手分组（0.8.0）：并集口径，一篇工作出现在它挂的每个助手的组里；无可归会话的落「无会话」
+	// 智能体实例分组（0.9.4）：键 = 智能体实例键（共享型 = 助手名；独立型 = 助手@设备）；并集口径不变
+	const shared = opts.sharedAssistants ?? DEFAULT_SHARED_ASSISTANTS;
 	const byAssistant = new Map<string, Work[]>();
 	const noneAssistant: Work[] = [];
 	for (const w of list) {
-		const assistants = workAssistants(w, opts.feishuSessions ?? []);
-		if (assistants.length) {
-			for (const a of assistants) {
+		const instances = workInstances(w, opts.feishuSessions ?? [], shared);
+		if (instances.length) {
+			for (const a of instances) {
 				const arr = byAssistant.get(a);
 				if (arr) arr.push(w);
 				else byAssistant.set(a, [w]);
@@ -589,34 +595,52 @@ export function sessionReach(anchor: string | null | undefined, w: Work): boolea
 export const NO_ASSISTANT = '__pdnone__';
 
 /**
- * 智能体页（0.9.1 收紧）的助手归属口径：一篇工作能靠哪些台账行算到某个助手头上。
- * 收窄的只有「锚在子文档」这一条路径：
- * - 工作自身有锚定行（任意一条台账行锚在本工作上）→ 只认本工作与父工作的锚，不再吸收子文档的锚；
- * - 工作自身没有锚定行 → 仍吸收子文档的锚（父工作不丢子文档进展，这一档保留）。
- * 「锚=父工作」的子工作继承、详情页「关联会话」的 sessionReach 口径均不变。
+ * 智能体页的归属口径（0.9.4 收紧，Damien 定）：只认「OB锚定文档就是这篇工作本身」的台账行——
+ * 不继承父工作的锚、不吸收子文档的锚（父子继承只保留在详情页「关联会话」的 sessionReach 宽口径里）。
  */
 function assistantRowsFor(w: Work, feishu: readonly FeishuSession[]): FeishuSession[] {
-	const hasOwn = feishu.some(s => anchorMatchesWork(s.anchorPath, w.path));
-	const out: FeishuSession[] = [];
-	for (const s of feishu) {
-		if (anchorMatchesWork(s.anchorPath, w.path)) out.push(s);
-		else if (w.parentPath && anchorMatchesWork(s.anchorPath, w.parentPath)) out.push(s);
-		else if (!hasOwn && w.children.some(c => anchorMatchesWork(s.anchorPath, c.path))) out.push(s);
-	}
-	return out;
+	return feishu.filter(s => anchorMatchesWork(s.anchorPath, w.path));
+}
+
+/** 台账行出现过的设备列表（去空白）；设备列没填 → [DEFAULT_DEVICE]。 */
+export function rowDevices(device: string | null | undefined): string[] {
+	const list = (device ?? '')
+		.split('/')
+		.map(x => x.trim())
+		.filter(Boolean);
+	return list.length ? list : [DEFAULT_DEVICE];
+}
+
+/** 该助手是否「多端共享」（数据跨设备同一份）：名单在设置里（sharedAssistants），默认只有 豆包工作。 */
+export function isSharedAssistant(assistant: string, shared: readonly string[] = DEFAULT_SHARED_ASSISTANTS): boolean {
+	return shared.some(x => x.trim() === assistant);
 }
 
 /**
- * 一篇工作挂到的助手集合（智能体页的派生键；0.9.1 起按收紧口径，见 assistantRowsFor）：
- * 台账「助手」字段的并集；纯 goal-guard 会话与未填助手的台账行不参与（没有助手数据）。
+ * 台账行归属的智能体实例键（0.9.4）：
+ * - 共享型助手（豆包工作）→ 助手名本身（多台设备同一份数据，合成一个智能体）；
+ * - 其余助手 → `助手@设备`，一行多设备则每台设备各算一份（如 MBP14 与 ECS 的 Hermes 是两个独立实例）。
+ */
+export function sessionInstances(s: FeishuSession, shared: readonly string[] = DEFAULT_SHARED_ASSISTANTS): string[] {
+	const a = (s.assistant ?? '').trim();
+	if (!a) return [];
+	if (isSharedAssistant(a, shared)) return [a];
+	return rowDevices(s.device).map(d => `${a}@${d}`);
+}
+
+/**
+ * 一篇工作挂到的智能体实例键集合（智能体页的派生键；0.9.4 起按严格自锚口径，见 assistantRowsFor）：
+ * 台账「助手」字段按 助手×设备 展开后的并集；未填助手的台账行不参与；纯 goal-guard 会话没有助手数据。
  * 详情页「关联会话」仍用 sessionReach 的宽口径（锚在子文档的会话，父工作也算挂到）。
  */
-export function workAssistants(w: Work, feishu: readonly FeishuSession[]): string[] {
+export function workInstances(
+	w: Work,
+	feishu: readonly FeishuSession[],
+	shared: readonly string[] = DEFAULT_SHARED_ASSISTANTS,
+): string[] {
 	const out: string[] = [];
 	for (const s of assistantRowsFor(w, feishu)) {
-		const a = s.assistant?.trim();
-		if (!a) continue;
-		if (!out.includes(a)) out.push(a);
+		for (const k of sessionInstances(s, shared)) if (!out.includes(k)) out.push(k);
 	}
 	return out;
 }
@@ -686,6 +710,9 @@ export function pickActiveFeishu(sessions: FeishuSession[]): FeishuSession[] {
 
 /** 台账「设备」缺省值（2026-12-23 用户定：没填设备按 MBP14 显示）。 */
 export const DEFAULT_DEVICE = 'MBP14';
+
+/** 共享多端助手默认名单（0.9.4 用户定）：豆包工作在多台设备上是同一份数据，按「助手」合并；名单可在设置里改。 */
+export const DEFAULT_SHARED_ASSISTANTS = ['豆包工作'];
 
 /** 未结项：状态不是完成、也不是搁置。 */
 export function isOpenWork(w: Work): boolean {
@@ -763,35 +790,71 @@ export function assistantDevices(assistant: string, feishu: readonly FeishuSessi
 	return devices.length ? devices.join(' / ') : DEFAULT_DEVICE;
 }
 
-/** 工作 × 智能体对应的台账元数据：智能体项目（分组）与设备（缺省 MBP14）。 */
+/** 工作 × 智能体实例对应的台账元数据：智能体项目（分组）与设备（缺省 MBP14）。 */
 export interface WorkAssistantMeta {
 	project: string | null;
 	device: string;
 }
 
-export function workAssistantMeta(w: Work, assistant: string, feishu: readonly FeishuSession[]): WorkAssistantMeta {
+export function workAssistantMeta(
+	w: Work,
+	instanceKey: string,
+	feishu: readonly FeishuSession[],
+	shared: readonly string[] = DEFAULT_SHARED_ASSISTANTS,
+): WorkAssistantMeta {
 	let project: string | null = null;
 	const devices: string[] = [];
-	// 与 workAssistants 同一口径（0.9.1 收紧）：落选的行不能拿来当分组 / 设备来源
+	// 与 workInstances 同一口径（0.9.4 严格自锚 + 实例键）：落选的行不能拿来当分组 / 设备来源
 	for (const s of assistantRowsFor(w, feishu)) {
-		if ((s.assistant ?? '').trim() !== assistant) continue;
+		if (!sessionInstances(s, shared).includes(instanceKey)) continue;
 		const p = (s.project ?? '').trim();
 		if (p && !project) project = p;
-		for (const dv of (s.device ?? '').split('/').map(x => x.trim()).filter(Boolean)) {
+		for (const dv of rowDevices(s.device)) {
 			if (!devices.includes(dv)) devices.push(dv);
 		}
 	}
 	return { project, device: devices.length ? devices.join(' / ') : DEFAULT_DEVICE };
 }
 
-/** 智能体清单（0.9.0）：台账「助手」字段实际出现过的值，按可见工作数降序、再按名称序。 */
-export function assistantNames(works: readonly Work[], feishu: readonly FeishuSession[], showClosed: boolean): string[] {
+/** 智能体实例（0.9.4）：页面上一个可选的「智能体」= 助手 × 设备；共享多端助手合并为一个实例。 */
+export interface AgentInstance {
+	/** 选择 / 比较用的键：共享型 = 助手名（如 `豆包工作`）；独立型 = `助手@设备`（如 `Hermes@ECS`） */
+	key: string;
+	/** 台账「助手」值 */
+	assistant: string;
+	/** 展示设备：共享型 = 台账里出现过的设备并集（`MBP14 / iPhone15P`）；独立型 = 该实例的设备 */
+	device: string;
+	/** 是否共享多端（按助手合并） */
+	shared: boolean;
+}
+
+/**
+ * 智能体实例清单（0.9.4 取代 assistantNames）：由台账行派生——
+ * 共享型助手一个实例（设备取并集），其余助手按「助手 × 设备」各算一个实例（缺设备按 MBP14）。
+ * 按可见工作数降序，再按助手名、设备名排序。
+ */
+export function agentInstances(
+	works: readonly Work[],
+	feishu: readonly FeishuSession[],
+	showClosed: boolean,
+	shared: readonly string[] = DEFAULT_SHARED_ASSISTANTS,
+): AgentInstance[] {
 	const visible = filterVisible(works, showClosed);
-	const names: string[] = [];
+	const map = new Map<string, AgentInstance>();
 	for (const s of feishu) {
 		const a = (s.assistant ?? '').trim();
-		if (a && !names.includes(a)) names.push(a);
+		if (!a) continue;
+		if (isSharedAssistant(a, shared)) {
+			if (!map.has(a)) map.set(a, { key: a, assistant: a, device: assistantDevices(a, feishu), shared: true });
+		} else {
+			for (const d of rowDevices(s.device)) {
+				const key = `${a}@${d}`;
+				if (!map.has(key)) map.set(key, { key, assistant: a, device: d, shared: false });
+			}
+		}
 	}
-	const countOf = (a: string) => visible.filter(w => workAssistants(w, feishu).includes(a)).length;
-	return names.sort((a, b) => countOf(b) - countOf(a) || byNameZh(a, b));
+	const countOf = (key: string) => visible.filter(w => workInstances(w, feishu, shared).includes(key)).length;
+	return [...map.values()].sort(
+		(x, y) => countOf(y.key) - countOf(x.key) || byNameZh(x.assistant, y.assistant) || byNameZh(x.device, y.device),
+	);
 }

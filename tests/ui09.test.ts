@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+	agentInstances,
 	assistantDevices,
-	assistantNames,
 	compute,
 	DEFAULT_DEVICE,
 	filterVisible,
@@ -86,25 +86,25 @@ test('workAssistantMeta：按台账锚定行取智能体项目与设备；缺设
 		fs({ assistant: 'ZCode', anchorPath: 'docs/a.md', device: 'MBP14', project: '公司管理' }),
 		fs({ assistant: '其他', anchorPath: 'docs/a.md', device: 'iPhone15P', project: '个人助理' }),
 	];
-	assert.deepEqual(workAssistantMeta(w, 'ZCode', rows), { project: '公司管理', device: 'MBP14' });
-	assert.deepEqual(workAssistantMeta(w, '其他', rows), { project: '个人助理', device: 'iPhone15P' });
+	assert.deepEqual(workAssistantMeta(w, 'ZCode@MBP14', rows), { project: '公司管理', device: 'MBP14' });
+	assert.deepEqual(workAssistantMeta(w, '其他@iPhone15P', rows), { project: '个人助理', device: 'iPhone15P' });
 	const noDev = [fs({ assistant: 'Hermes', anchorPath: 'docs/a.md' })];
-	assert.equal(workAssistantMeta(w, 'Hermes', noDev).device, DEFAULT_DEVICE);
+	assert.equal(workAssistantMeta(w, 'Hermes@MBP14', noDev).device, DEFAULT_DEVICE);
 	assert.equal(assistantDevices('Hermes', noDev), 'MBP14');
 	assert.equal(assistantDevices('Hermes', [fs({ assistant: 'Hermes', device: 'MBP14/iPhone15P' })]), 'MBP14 / iPhone15P');
 });
 
-test('assistantNames：只列台账里出现过的助手，按可见工作数降序', () => {
+test('agentInstances：只列台账里出现过的助手，按可见工作数降序（0.9.4 起按实例键）', () => {
 	const w1 = mk('docs/a.md');
 	const w2 = mk('docs/b.md', { status: '完成' });
 	const rows = [
 		fs({ assistant: '豆包工作', anchorPath: 'docs/a.md' }),
-		fs({ assistant: 'WorkBuddy', anchorPath: 'docs/a.md' }),
-		fs({ assistant: 'WorkBuddy', anchorPath: 'docs/b.md' }),
-		fs({ assistant: 'Hermes', anchorPath: null }),
+		fs({ assistant: 'WorkBuddy', anchorPath: 'docs/a.md', device: 'MBP14' }),
+		fs({ assistant: 'WorkBuddy', anchorPath: 'docs/b.md', device: 'MBP14' }),
+		fs({ assistant: 'Hermes', anchorPath: null, device: 'MBP14' }),
 	];
-	assert.deepEqual(assistantNames([w1, w2], rows, false), ['WorkBuddy', '豆包工作', 'Hermes']);
-	assert.deepEqual(assistantNames([w1, w2], rows, true), ['WorkBuddy', '豆包工作', 'Hermes']);
+	assert.deepEqual(agentInstances([w1, w2], rows, false).map(i => i.key), ['WorkBuddy@MBP14', '豆包工作', 'Hermes@MBP14']);
+	assert.deepEqual(agentInstances([w1, w2], rows, true).map(i => i.key), ['WorkBuddy@MBP14', '豆包工作', 'Hermes@MBP14']);
 });
 
 test('parseRecordList：智能体项目按列名解析，未填不赋值', () => {
@@ -259,7 +259,7 @@ test('智能体页左栏：「全部智能体」行在首位，计数为已归�
 	assert.ok(side.includes('<span class="pd-tname" title="全部智能体（点此收起左栏）">全部智能体</span><span class="pd-cnt">2</span>'));
 	assert.ok(side.includes('pd-tnode active" data-action="assistantAll"'));
 	// 未选中时不高亮
-	const side2 = sideHtml(c, { ...ui, assistant: 'WorkBuddy' });
+	const side2 = sideHtml(c, { ...ui, assistant: 'WorkBuddy@MBP14' });
 	assert.ok(!side2.includes('active" data-action="assistantAll"'));
 });
 
@@ -308,7 +308,7 @@ test('收起按钮出现在主题域 / 智能体（含全部智能体）页头�
 	const c = comp([w], rows, 'ready');
 	const domHtml = contentHtml(c, { ...initialUi(), tab: 'domain', domain: 'Software/Agent' });
 	assert.ok(domHtml.includes('pd-controls"><button class="pd-side-toggle"'));
-	const asHtml = contentHtml(c, { ...initialUi(), tab: 'assistant', assistant: 'WorkBuddy' });
+	const asHtml = contentHtml(c, { ...initialUi(), tab: 'assistant', assistant: 'WorkBuddy@MBP14' });
 	assert.ok(asHtml.includes('pd-controls"><button class="pd-side-toggle"'));
 	const focusHtml = contentHtml(c, initialUi());
 	assert.ok(!focusHtml.includes('pd-side-toggle'));
@@ -321,5 +321,76 @@ test('窄条文字 = 当前选中范围：域全路径 / 智能体名 / 全部�
 	assert.equal(sideRailLabel({ ...base, tab: 'domain', domain: 'ALL' }), '全部工作');
 	assert.equal(sideRailLabel({ ...base, tab: 'domain', domain: '__unfiled__' }), '未归域');
 	assert.equal(sideRailLabel({ ...base, tab: 'assistant', assistant: 'WorkBuddy' }), 'WorkBuddy');
+	assert.equal(sideRailLabel({ ...base, tab: 'assistant', assistant: 'Hermes@ECS' }), 'ECS · Hermes');
 	assert.equal(sideRailLabel({ ...base, tab: 'assistant', assistant: ALL_ASSISTANTS }), '全部智能体');
+});
+
+
+/* ---------- 0.9.4 智能体实例（助手 × 设备）+ 严格自锚 ---------- */
+
+test('0.9.4：同助手多设备拆成独立实例（Hermes@MBP14 / Hermes@ECS），左栏带设备、页头 设备 · 助手', () => {
+	const w1 = mk('docs/a.md', { title: '甲', domain: 'X' });
+	const w2 = mk('docs/b.md', { title: '乙', domain: 'X' });
+	const child = mk('docs/c.md', { title: '丙（子文档）', parentPath: 'docs/a.md' });
+	const rows = [
+		fs({ assistant: 'Hermes', anchorPath: 'docs/a.md', device: 'MBP14', project: '个人助理' }),
+		fs({ assistant: 'Hermes', anchorPath: 'docs/b.md', device: 'ECS', project: '资料整理' }),
+		fs({ assistant: 'ZCode', anchorPath: 'docs/c.md', device: 'MBP14' }),
+	];
+	const c = comp([w1, w2, child], rows, 'ready');
+	const ui: UiState = { ...initialUi(), tab: 'assistant', assistant: 'Hermes@MBP14' };
+	const side = sideHtml(c, ui);
+	// 同一助手有两个实例：左栏带设备小标
+	assert.ok(side.includes('data-assistant="Hermes@MBP14"'));
+	assert.ok(side.includes('data-assistant="Hermes@ECS"'));
+	assert.ok(side.includes('<span class="pd-tdev">ECS</span>'));
+	// 单实例助手（ZCode）不带设备标
+	assert.ok(side.includes('data-assistant="ZCode@MBP14"') && side.includes('>ZCode</span><span class="pd-cnt">'));
+	// 各自主区：页头 设备 · 助手；不混实例、不含仅在子文档锚定里的项
+	const mbp = contentHtml(c, ui);
+	assert.ok(mbp.includes('<h1>MBP14 · Hermes</h1>'));
+	assert.ok(mbp.includes('甲') && !mbp.includes('乙') && !mbp.includes('丙'));
+	const ecs = contentHtml(c, { ...ui, assistant: 'Hermes@ECS' });
+	assert.ok(ecs.includes('<h1>ECS · Hermes</h1>'));
+	assert.ok(ecs.includes('乙') && !ecs.includes('甲'));
+	// ZCode 的页面也不继承父工作上的锚：只列自身锚定文档（丙）
+	const zc = contentHtml(c, { ...ui, assistant: 'ZCode@MBP14' });
+	assert.ok(zc.includes('丙') && !zc.includes('甲'));
+	// 全部智能体：组头按实例拆开
+	const all = contentHtml(c, { ...ui, assistant: ALL_ASSISTANTS });
+	assert.ok(all.includes('<div class="pd-dhead"><span>MBP14 · Hermes</span>'));
+	assert.ok(all.includes('<div class="pd-dhead"><span>ECS · Hermes</span>'));
+});
+
+test('0.9.4：豆包工作按共享多端合并（设备并集、单个实例），WorkBuddy 手机端按设备独立成实例', () => {
+	const a = mk('docs/a.md', { title: '甲' });
+	const b = mk('docs/b.md', { title: '乙' });
+	const c2 = mk('docs/c.md', { title: '丙' });
+	const rows = [
+		fs({ assistant: '豆包工作', anchorPath: 'docs/a.md', device: 'MBP14', project: '个人助理' }),
+		fs({ assistant: '豆包工作', anchorPath: 'docs/c.md', device: 'iPhone15P', project: '个人助理' }),
+		fs({ assistant: 'WorkBuddy', anchorPath: 'docs/a.md', device: 'MBP14', project: '个人助理' }),
+		fs({ assistant: 'WorkBuddy', anchorPath: 'docs/b.md', device: 'iPhone15P', project: '手机云电脑' }),
+	];
+	const c = comp([a, b, c2], rows, 'ready');
+	const insts = agentInstances([a, b, c2], rows, false);
+	assert.deepEqual(
+		insts.filter(i => i.assistant === '豆包工作').map(i => [i.key, i.device]),
+		[['豆包工作', 'MBP14 / iPhone15P']],
+	);
+	assert.deepEqual(
+		insts.filter(i => i.assistant === 'WorkBuddy').map(i => i.key).sort(),
+		['WorkBuddy@MBP14', 'WorkBuddy@iPhone15P'],
+	);
+	const ui: UiState = { ...initialUi(), tab: 'assistant', assistant: '豆包工作' };
+	assert.ok(contentHtml(c, ui).includes('<h1>MBP14 / iPhone15P · 豆包工作</h1>'));
+	// 豆包工作左栏不带设备标（单实例）；WorkBuddy 有两个实例 → 带设备标
+	const side = sideHtml(c, ui);
+	assert.ok(side.includes('data-assistant="豆包工作"') && side.includes('>豆包工作</span><span class="pd-cnt">'));
+	assert.ok(side.includes('<span class="pd-tdev">iPhone15P</span>'));
+	// WorkBuddy 手机端实例按「智能体项目」分组：手机云电脑
+	const phone = contentHtml(c, { ...ui, assistant: 'WorkBuddy@iPhone15P' });
+	assert.ok(phone.includes('<h1>iPhone15P · WorkBuddy</h1>'));
+	assert.ok(phone.includes('<div class="pd-dhead"><span>手机云电脑</span>'));
+	assert.ok(phone.includes('乙') && !phone.includes('甲'));
 });

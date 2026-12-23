@@ -53,6 +53,9 @@ export default class ProgressDeckPlugin extends Plugin {
 		const data = (await this.loadData()) as Partial<Settings> | null;
 		const merged = { ...this.settings, ...(data ?? {}) };
 		merged.rootTags = Array.isArray(merged.rootTags) ? merged.rootTags.filter(t => typeof t === 'string') : [];
+		merged.sharedAssistants = Array.isArray(merged.sharedAssistants)
+			? merged.sharedAssistants.filter(t => typeof t === 'string')
+			: [...DEFAULT_SETTINGS.sharedAssistants];
 		this.settings = merged;
 	}
 

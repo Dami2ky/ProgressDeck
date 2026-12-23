@@ -3,10 +3,11 @@
  * 所有来自文档的文字都经过 escapeHtml。
  */
 import {
-	assistantDevices,
-	assistantNames,
+	AgentInstance,
+	agentInstances,
 	byNameZh,
 	Computed,
+	DEFAULT_SHARED_ASSISTANTS,
 	filterVisible,
 	focusScope,
 	mergeSessions,
@@ -16,7 +17,7 @@ import {
 	sessionReach,
 	STATUS,
 	statusKey,
-	workAssistants,
+	workInstances,
 	workAssistantMeta,
 	Work,
 	checklistRatio,
@@ -45,7 +46,7 @@ export interface UiState {
 	sort: 'name' | 'priority';
 	/** 主题域页选中的域路径；ALL = 全部工作 */
 	domain: string;
-	/** 智能体页选中的智能体（台账「助手」值）；null = 尚未选择；ALL_ASSISTANTS = 全部智能体 */
+	/** 智能体页选中的智能体实例键（0.9.4：`助手名` 或 `助手@设备`）；null = 尚未选择；ALL_ASSISTANTS = 全部智能体 */
 	assistant: string | null;
 	/** 主题域页：左栏收起为窄提示条（0.9.3 由独立按钮控制，与选中哪个域无关） */
 	domainCollapsed: boolean;
@@ -169,7 +170,7 @@ export function sideToggleHtml(ui: UiState): string {
 	);
 }
 
-/** 0.9.3：左栏收起后的窄条文字 = 当前选中的范围（域全路径 / 智能体名；全部时写 全部工作 / 全部智能体）。 */
+/** 0.9.3：左栏收起后的窄条文字 = 当前选中的范围（域全路径 / 智能体实例；全部时写 全部工作 / 全部智能体）。 */
 export function sideRailLabel(ui: UiState): string {
 	if (ui.tab === 'domain') {
 		if (ui.domain === 'ALL') return '全部工作';
@@ -178,9 +179,27 @@ export function sideRailLabel(ui: UiState): string {
 	}
 	if (ui.tab === 'assistant') {
 		if (ui.assistant === ALL_ASSISTANTS) return '全部智能体';
-		return ui.assistant ?? '';
+		const key = ui.assistant ?? '';
+		// 实例键 `助手@设备` → 展示为 `设备 · 助手`（与页头 / 分组头同序）
+		const at = key.lastIndexOf('@');
+		return at > 0 ? `${key.slice(at + 1)} · ${key.slice(0, at)}` : key;
 	}
 	return '';
+}
+
+/** 0.9.4：当前计算用的共享多端助手名单（设置项经 ComputeOptions 透传）。 */
+const sharedOf = (c: Computed): readonly string[] => c.opts.sharedAssistants ?? DEFAULT_SHARED_ASSISTANTS;
+
+/** 0.9.4：智能体实例的页头 / 分组头文字 = `设备 · 助手`。 */
+const instanceHead = (i: AgentInstance): string => `${i.device} · ${i.assistant}`;
+
+/** 0.9.4：同一助手出现多个实例（如 MBP14 / ECS 的 Hermes）时，左栏才标设备以区分。 */
+function multiInstanceAssistants(list: readonly AgentInstance[]): Set<string> {
+	const count = new Map<string, number>();
+	for (const i of list) count.set(i.assistant, (count.get(i.assistant) ?? 0) + 1);
+	const out = new Set<string>();
+	for (const [a, n] of count) if (n > 1) out.add(a);
+	return out;
 }
 
 const sortHtml = (ui: UiState) =>
@@ -221,20 +240,25 @@ export function assistantSidebarHtml(c: Computed, ui: UiState, selected: string 
 	const feishu = c.feishuSessions ?? [];
 	const state = c.ledgerState ?? 'ready';
 	const visible = filterVisible(c.works, ui.showClosed);
-	const names = assistantNames(c.works, feishu, ui.showClosed);
-	if (!names.length) return `<div class="pd-sidenote">${escapeHtml(ledgerSideNote(state))}</div>`;
-	const allCount = visible.filter(w => workAssistants(w, feishu).length > 0).length;
+	const shared = sharedOf(c);
+	const insts = agentInstances(c.works, feishu, ui.showClosed, shared);
+	if (!insts.length) return `<div class="pd-sidenote">${escapeHtml(ledgerSideNote(state))}</div>`;
+	const allCount = visible.filter(w => workInstances(w, feishu, shared).length > 0).length;
+	const multi = multiInstanceAssistants(insts);
 	const allRow =
 		`<div class="pd-tnode${selected === ALL_ASSISTANTS ? ' active' : ''}" data-action="assistantAll">` +
 		`<span class="pd-tname" title="全部智能体（点此收起左栏）">全部智能体</span><span class="pd-cnt">${allCount}</span></div>`;
 	return (
 		allRow +
-		names
-			.map(a => {
-				const n = visible.filter(w => workAssistants(w, feishu).includes(a)).length;
-				return `<div class="pd-tnode${selected === a ? ' active' : ''}" data-action="assistant" data-assistant="${escapeHtml(a)}"><span class="pd-tname">${escapeHtml(a)}</span><span class="pd-cnt">${n}</span></div>`;
+		insts
+			.map(i => {
+				const n = visible.filter(w => workInstances(w, feishu, shared).includes(i.key)).length;
+				// 同一助手多个实例（Hermes@MBP14 / Hermes@ECS 等）才标设备；单实例助手与以前一样只显示名字
+				const dev = multi.has(i.assistant) ? `<span class="pd-tdev">${escapeHtml(i.device)}</span>` : '';
+				return `<div class="pd-tnode${selected === i.key ? ' active' : ''}" data-action="assistant" data-assistant="${escapeHtml(i.key)}"><span class="pd-tname" title="${escapeHtml(instanceHead(i))}">${escapeHtml(i.assistant)}</span>${dev}<span class="pd-cnt">${n}</span></div>`;
 			})
-			.join('') + `<div class="pd-sidenote">口径：台账「助手」字段；按「智能体项目」分组。缺设备时按 MBP14 显示。</div>`
+			.join('') +
+		`<div class="pd-sidenote">口径：只认锚定文档本身（不继承父/子文档）；按「助手 + 设备」拆实例（${escapeHtml(shared.join('、') || '无')} 多端共享）；按「智能体项目」分组。缺设备按 MBP14 显示。</div>`
 	);
 }
 
@@ -390,20 +414,19 @@ function renderDomain(c: Computed, ui: UiState): string {
 
 /* ---------- 智能体 ---------- */
 
-const PROJECT_ORDER = ['个人助理', '个人学习研究', '公司管理', '资料整理', '技术/经验', '云电脑（项目）', '润辰项目协作', '管理', '无', 'None'];
+const PROJECT_ORDER = ['个人助理', '个人学习研究', '公司管理', '资料整理', '技术/经验', '云电脑（项目）', '手机云电脑', '润辰项目协作', '管理', '无', 'None'];
 
 /** 全部智能体（0.9.2）：所有已归属工作按智能体分组，组头 = 设备 · 智能体。 */
 function renderAllAssistants(c: Computed, ui: UiState, feishu: FeishuSession[]): string {
 	const visible = filterVisible(c.works, ui.showClosed);
 	const q = ui.q.trim().toLowerCase();
-	const list = visible.filter(w => workAssistants(w, feishu).length > 0).filter(w => !q || w.title.toLowerCase().includes(q));
-	const names = assistantNames(c.works, feishu, ui.showClosed);
-	const groups = names
-		.map(name => ({ name, items: list.filter(w => workAssistants(w, feishu).includes(name)) }))
+	const shared = sharedOf(c);
+	const list = visible.filter(w => workInstances(w, feishu, shared).length > 0).filter(w => !q || w.title.toLowerCase().includes(q));
+	const insts = agentInstances(c.works, feishu, ui.showClosed, shared);
+	const groups = insts
+		.map(i => ({ i, items: list.filter(w => workInstances(w, feishu, shared).includes(i.key)) }))
 		.filter(g => g.items.length)
-		.map(g =>
-			groupHtml(`${assistantDevices(g.name, feishu)} · ${g.name}`, sortWorks(g.items, ui.sort), c, { showDomain: true }),
-		)
+		.map(g => groupHtml(instanceHead(g.i), sortWorks(g.items, ui.sort), c, { showDomain: true }))
 		.join('');
 	return (
 		'<div class="pd-page">' +
@@ -424,13 +447,15 @@ function renderAssistant(c: Computed, ui: UiState, selected: string | null): str
 	// 台账非 ready（未配置 / 读取中 / 读取失败）且拿不到会话：主区按三态给出可操作提示
 	if (state !== 'ready' && !feishu.length) return '<div class="pd-page">' + ledgerEmptyHtml(state) + '</div>';
 	if (selected === ALL_ASSISTANTS) return renderAllAssistants(c, ui, feishu);
-	if (!selected) return '<div class="pd-page">' + empty('暂无智能体', '台账里还没有带「助手」的登记行。') + '</div>';
+	const shared = sharedOf(c);
+	const inst = selected ? agentInstances(c.works, feishu, ui.showClosed, shared).find(i => i.key === selected) : undefined;
+	if (!inst) return '<div class="pd-page">' + empty('暂无智能体', '台账里还没有带「助手」的登记行。') + '</div>';
 	const visible = filterVisible(c.works, ui.showClosed);
 	const q = ui.q.trim().toLowerCase();
-	const list = visible.filter(w => workAssistants(w, feishu).includes(selected)).filter(w => !q || w.title.toLowerCase().includes(q));
+	const list = visible.filter(w => workInstances(w, feishu, shared).includes(inst.key)).filter(w => !q || w.title.toLowerCase().includes(q));
 	const byProj = new Map<string, Work[]>();
 	for (const w of list) {
-		const p = workAssistantMeta(w, selected, feishu).project ?? '未登记';
+		const p = workAssistantMeta(w, inst.key, feishu, shared).project ?? '未登记';
 		const arr = byProj.get(p);
 		if (arr) arr.push(w);
 		else byProj.set(p, [w]);
@@ -443,10 +468,13 @@ function renderAssistant(c: Computed, ui: UiState, selected: string | null): str
 	const groups = projectKeys.map(p => groupHtml(p, sortWorks(byProj.get(p)!, ui.sort), c, { showDomain: true })).join('');
 	return (
 		'<div class="pd-page">' +
-		`<div class="pd-phead"><div><h1>${escapeHtml(assistantDevices(selected, feishu))} · ${escapeHtml(selected)}</h1>` +
+		`<div class="pd-phead"><div><h1>${escapeHtml(instanceHead(inst))}</h1>` +
 		`<div class="pd-sub">${ui.q.trim() ? `搜索「${escapeHtml(ui.q.trim())}」` : `${ui.showClosed ? '全部关联工作' : '未结项关联工作'} ${list.length} 项`} · 按「智能体项目」分组</div></div>` +
 		`<div class="pd-controls">${sideToggleHtml(ui)}${sortHtml(ui)}${toggleHtml(ui)}</div></div>` +
-		(groups || (ui.q.trim() ? empty(`没有标题包含「${escapeHtml(ui.q.trim())}」的工作`) : empty('这个智能体名下暂无工作', '按台账锚定文档口径，当前没有工作挂在它下面。'))) +
+		(groups ||
+			(ui.q.trim()
+				? empty(`没有标题包含「${escapeHtml(ui.q.trim())}」的工作`)
+				: empty('这个智能体名下暂无工作', '按台账「OB锚定文档」口径：没有登记行的锚定文档指向工作文档本身（不继承父/子文档）。'))) +
 		'</div>'
 	);
 }
@@ -563,8 +591,8 @@ export function contentHtml(c: Computed, ui: UiState): string {
 	}
 	if (ui.tab === 'domain') return renderDomain(c, ui);
 	if (ui.tab === 'assistant') {
-		const names = assistantNames(c.works, c.feishuSessions ?? [], ui.showClosed);
-		return renderAssistant(c, ui, ui.assistant ?? names[0] ?? null);
+		const keys = agentInstances(c.works, c.feishuSessions ?? [], ui.showClosed, sharedOf(c)).map(i => i.key);
+		return renderAssistant(c, ui, ui.assistant ?? keys[0] ?? null);
 	}
 	return renderFocus(c, ui);
 }
@@ -573,8 +601,8 @@ export function contentHtml(c: Computed, ui: UiState): string {
 export function sideHtml(c: Computed, ui: UiState): string {
 	if (ui.tab === 'domain' && !ui.work) return domainTreeHtml(c, ui);
 	if (ui.tab === 'assistant') {
-		const names = assistantNames(c.works, c.feishuSessions ?? [], ui.showClosed);
-		return assistantSidebarHtml(c, ui, ui.assistant ?? names[0] ?? null);
+		const keys = agentInstances(c.works, c.feishuSessions ?? [], ui.showClosed, sharedOf(c)).map(i => i.key);
+		return assistantSidebarHtml(c, ui, ui.assistant ?? keys[0] ?? null);
 	}
 	return '';
 }

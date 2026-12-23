@@ -122,6 +122,8 @@
 .pd-tnode.zero { opacity: 0.55; }
 .pd-tnode.pd-drop-hover { outline: 1px dashed var(--pd-accent); background: var(--pd-accent-soft); }
 .pd-tname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pd-tdev { flex-shrink: 0; font-size: 10.5px; color: var(--pd-faint); letter-spacing: 0.01em; }
+.pd-tnode.active .pd-tdev { color: var(--pd-accent); opacity: 0.8; }
 .pd-cnt { font-size: 11.5px; color: var(--pd-faint); font-variant-numeric: tabular-nums; }
 .pd-tnode.active .pd-cnt { color: var(--pd-accent); }
 .pd-tcaret {

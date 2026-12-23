@@ -5,9 +5,10 @@
  */
 import { App, ItemView, Menu, Modal, Notice, TFile, WorkspaceLeaf } from 'obsidian';
 import {
-	assistantNames,
+	agentInstances,
 	Computed,
 	compute,
+	DEFAULT_SHARED_ASSISTANTS,
 	formatDate,
 	parseReviewInput,
 	PriorityName,
@@ -126,6 +127,7 @@ export class ProgressDeckView extends ItemView {
 					sessions: snapshot.sessions,
 					feishuSessions: snapshot.feishuSessions,
 					ledgerState: snapshot.ledgerState,
+					sharedAssistants: s.sharedAssistants ?? DEFAULT_SHARED_ASSISTANTS,
 					remindAt: s.remindAt,
 					hardCap: s.hardCap,
 					staleDays: s.staleDays,
@@ -145,9 +147,10 @@ export class ProgressDeckView extends ItemView {
 			content.innerHTML = '<div class="pd-empty"><b>正在读取…</b><div class="pd-hint">库比较大时会慢一两秒。</div></div>';
 			return;
 		}
-		// 智能体页保证有选中项
+		// 智能体页保证有选中项（0.9.4：按智能体实例键，助手@设备）
 		if (this.ui.tab === 'assistant' && !this.ui.assistant) {
-			this.ui.assistant = assistantNames(g.works, g.feishuSessions ?? [], this.ui.showClosed)[0] ?? null;
+			const shared = this.host.settings.sharedAssistants ?? DEFAULT_SHARED_ASSISTANTS;
+			this.ui.assistant = agentInstances(g.works, g.feishuSessions ?? [], this.ui.showClosed, shared)[0]?.key ?? null;
 		}
 		this.html('.pd-tabs', T.tabsHtml(this.ui));
 		const side = T.sideHtml(g, this.ui);
@@ -264,8 +267,10 @@ export class ProgressDeckView extends ItemView {
 			case 'tab': {
 				const tab = (hit.dataset.tab as UiState['tab']) ?? 'focus';
 				const g = this.global;
-				// 智能体页：保留仍有效的选中项（含「全部智能体」），否则落到第一个助手（0.9.2）
-				const names = tab === 'assistant' && g ? assistantNames(g.works, g.feishuSessions ?? [], this.ui.showClosed) : [];
+				// 智能体页：保留仍有效的选中项（含「全部智能体」），否则落到第一个智能体实例（0.9.2 / 0.9.4）
+				const shared = this.host.settings.sharedAssistants ?? DEFAULT_SHARED_ASSISTANTS;
+				const names =
+					tab === 'assistant' && g ? agentInstances(g.works, g.feishuSessions ?? [], this.ui.showClosed, shared).map(i => i.key) : [];
 				const keep =
 					tab === 'assistant'
 						? this.ui.assistant && (this.ui.assistant === ALL_ASSISTANTS || names.includes(this.ui.assistant))

@@ -24,7 +24,9 @@ import {
 	runChecks,
 	silentDays,
 	workAssistantMeta,
-	workAssistants,
+	workInstances,
+	sessionInstances,
+	agentInstances,
 	Work,
 } from '../src/model';
 import type { FeishuSession } from '../src/feishuReader';
@@ -479,39 +481,34 @@ test('groupInnerSort：子域之间按子域内最高优先级排，同档按名
 	assert.deepEqual(groupInnerSort(tied, '家庭日常').map(w => w.path), ['华科高.md', '足球高.md']);
 });
 
-test('workAssistants（0.9.1 收紧）：父工作自身有锚定行时不再吸收子文档锚；无自身锚时才继承子文档', () => {
-	// 父工作挂上子文档，sessionReach 的「锚在子文档 → 父也挂到」才有数据可用
+test('workInstances（0.9.4 严格自锚）：智能体页只认锚定文档 = 工作本身，不继承父工作锚、不吸收子文档锚', () => {
 	const w = work({ path: '父.md', children: [{ path: '子.md', title: '子.md', mtime: at(1) }] });
 	const child = work({ path: '子.md', parentPath: '父.md' });
-	const fs = (name: string, assistant: string, anchorPath: string | null): FeishuSession => ({
+	const fs = (name: string, assistant: string, anchorPath: string | null, device = 'MBP14'): FeishuSession => ({
 		name,
 		assistant,
 		status: '活跃',
 		anchorPath,
 		sessionId: `sid-${name}`,
 		goal: '',
-		device: '',
+		device,
 	});
 	const rows = [
 		fs('本锚', 'ZCode', '父.md'),
-		fs('子锚', 'WorkBuddy', '子.md'), // 锚在子文档：父工作自身有锚定行（ZCode 本锚）→ 不再吸收
+		fs('子锚', 'WorkBuddy', '子.md'), // 锚在子文档：不吸到父工作
 		fs('重复', 'ZCode', '父.md'), // 同助手第二次出现：去重
 		fs('没填助手', '', '父.md'), // 未填助手的台账行：不参与
-		fs('没登记锚', 'Hermes', null), // 纯手工行无锚：reach 不到
+		fs('没登记锚', 'Hermes', null), // 纯手工行无锚：不参与
 	];
-	assert.deepEqual(workAssistants(w, rows), ['ZCode']);
-	// 子工作：命中自己的锚（WorkBuddy）+ 父的锚沿层继承（ZCode，0.6.9 会话沿层继承口径不变）
-	assert.deepEqual(workAssistants(child, rows), ['ZCode', 'WorkBuddy']);
-
-	// 父工作自身没有任何锚定行 → 仍继承子文档的锚（这一档保留）
+	assert.deepEqual(workInstances(w, rows), ['ZCode@MBP14']);
+	// 子工作：只认自己的锚，父工作上的 ZCode 行不再沿层继承
+	assert.deepEqual(workInstances(child, rows), ['WorkBuddy@MBP14']);
+	// 父工作没有任何自身锚定行 → 也不再吸收子文档的锚
 	const noOwnRows = [fs('子锚', 'Claudian', '子.md'), fs('没登记锚', 'Hermes', null)];
-	assert.deepEqual(workAssistants(w, noOwnRows), ['Claudian']);
-	// 自身锚定行没填助手也算「有锚定行」：子文档锚不再吸进来
-	const ownNoAssistant = [fs('本锚无助手', '', '父.md'), fs('子锚', 'WorkBuddy', '子.md')];
-	assert.deepEqual(workAssistants(w, ownNoAssistant), []);
+	assert.deepEqual(workInstances(w, noOwnRows), []);
 });
 
-test('workAssistantMeta（0.9.1 收紧）：分组/设备只取落选后仍有效的行，子文档锚不参与', () => {
+test('workAssistantMeta（0.9.4 严格自锚）：分组/设备只取锚在本文档本身上的行；实例键按助手×设备过滤', () => {
 	const w = work({ path: '父.md', children: [{ path: '子.md', title: '子.md', mtime: at(1) }] });
 	const rows: FeishuSession[] = [
 		{
@@ -535,12 +532,29 @@ test('workAssistantMeta（0.9.1 收紧）：分组/设备只取落选后仍有�
 			project: '资料整理',
 		},
 	];
-	// 自身有锚定行：子文档锚（Claudian / 资料整理 / ECS）不再挂到父工作
-	assert.deepEqual(workAssistants(w, rows), ['WorkBuddy']);
-	assert.deepEqual(workAssistantMeta(w, 'WorkBuddy', rows), { project: '个人助理', device: 'MBP14' });
-	// 父工作无自身锚时仍按子文档锚取元数据
-	const noOwn: FeishuSession[] = [rows[1]];
-	assert.deepEqual(workAssistantMeta(w, 'Claudian', noOwn), { project: '资料整理', device: 'ECS' });
+	assert.deepEqual(workInstances(w, rows), ['WorkBuddy@MBP14']);
+	assert.deepEqual(workAssistantMeta(w, 'WorkBuddy@MBP14', rows), { project: '个人助理', device: 'MBP14' });
+	// 非共享助手的实例键含设备：键不对 → 取不到元数据
+	assert.deepEqual(workAssistantMeta(w, 'Claudian', rows), { project: null, device: 'MBP14' });
+});
+
+test('agentInstances（0.9.4）：共享型助手按助手合并，其余助手按「助手 × 设备」拆实例', () => {
+	const a = work({ path: 'a.md' });
+	const rows: FeishuSession[] = [
+		{ name: '1', assistant: 'Hermes', status: '活跃', anchorPath: 'a.md', sessionId: 's1', goal: '', device: 'MBP14' },
+		{ name: '2', assistant: 'Hermes', status: '活跃', anchorPath: null, sessionId: 's2', goal: '', device: 'ECS' },
+		{ name: '3', assistant: '豆包工作', status: '活跃', anchorPath: 'a.md', sessionId: 's3', goal: '', device: 'MBP14/iPhone15P' },
+		{ name: '4', assistant: 'ZCode', status: '活跃', anchorPath: null, sessionId: 's4', goal: '', device: '' },
+	];
+	// 默认共享名单 = 豆包工作：豆包工作 合并（设备并集）；Hermes 拆成 MBP14 / ECS 两个实例（ECS 无工作也列出，排后面）；ZCode 缺设备按 MBP14
+	const insts = agentInstances([a], rows, false);
+	assert.deepEqual(insts.map(i => i.key), ['Hermes@MBP14', '豆包工作', 'Hermes@ECS', 'ZCode@MBP14']);
+	assert.deepEqual(insts.map(i => i.device), ['MBP14', 'MBP14 / iPhone15P', 'ECS', 'MBP14']);
+	assert.deepEqual(sessionInstances(rows[2]), ['豆包工作']);
+	assert.deepEqual(sessionInstances(rows[0]), ['Hermes@MBP14']);
+	// 名单可由参数覆盖（把 Hermes 也当共享 → 合成一个实例）
+	const merged = agentInstances([a], rows, false, ['豆包工作', 'Hermes']);
+	assert.deepEqual(merged.filter(i => i.assistant === 'Hermes').map(i => i.key), ['Hermes']);
 });
 
 test('compute：byAssistant 并集分组 + 无会话组（0.8.0）', () => {
@@ -567,7 +581,7 @@ test('compute：byAssistant 并集分组 + 无会话组（0.8.0）', () => {
 		hardCap: 8,
 		staleDays: 14,
 	});
-	assert.deepEqual([...c.byAssistant.get('ZCode')!.map(w => w.path)], ['a.md', 'b.md']);
-	assert.deepEqual([...c.byAssistant.get('WorkBuddy')!.map(w => w.path)], ['a.md']);
+	assert.deepEqual([...c.byAssistant.get('ZCode@MBP14')!.map(w => w.path)], ['a.md', 'b.md']);
+	assert.deepEqual([...c.byAssistant.get('WorkBuddy@MBP14')!.map(w => w.path)], ['a.md']);
 	assert.deepEqual(c.noneAssistant.map(w => w.path), ['c.md']);
 });
