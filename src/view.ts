@@ -99,6 +99,7 @@ export class ProgressDeckView extends ItemView {
 			'<footer class="pd-checkline"></footer>';
 		this.registerDomEvent(this.rootEl, 'click', this.onClick);
 		this.registerDomEvent(this.rootEl, 'input', this.onInput);
+		this.registerDomEvent(this.rootEl, 'compositionend', this.onCompositionEnd as EventListener);
 		this.registerDomEvent(this.rootEl, 'change', this.onChange);
 		this.registerDomEvent(this.rootEl, 'keydown', this.onKeydown);
 		this.registerDomEvent(this.rootEl, 'dragstart', this.onDragStart as EventListener);
@@ -367,13 +368,23 @@ export class ProgressDeckView extends ItemView {
 	};
 
 	private onInput = (ev: Event): void => {
+		// 输入法还在组词时不重画，否则拼音还没上屏就被打断；
+		// 上屏的最终文本随 compositionend 送达（macOS 输入法在 compositionend 后不再补发 input，
+		// 只监听 input 会让中文与输入法上屏的英文全部丢失——0.8.2 修「只有数字能搜到」）
+		if ((ev as InputEvent).isComposing) return;
+		this.applySearch(ev);
+	};
+
+	private onCompositionEnd = (ev: Event): void => {
+		this.applySearch(ev);
+	};
+
+	private applySearch(ev: Event): void {
 		const input = ev.target as HTMLInputElement;
 		if (!input.hasClass('pd-search') || !this.global) return;
-		// 输入法还在组词时不重画，否则拼音还没上屏就被打断
-		if ((ev as InputEvent).isComposing) return;
 		this.ui.q = input.value.trim();
 		this.render(true, input);
-	};
+	}
 
 	/** 详情页的下拉与输入框：值一改就写回文档属性。 */
 	private onChange = (ev: Event): void => {
