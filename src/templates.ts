@@ -17,6 +17,8 @@ import {
 	sessionReach,
 	STATUS,
 	statusKey,
+	treeSort,
+	byPriorityThenTitle,
 	workInstances,
 	workAssistantMeta,
 	Work,
@@ -91,25 +93,19 @@ const prioBadge = (w: Work) => {
 	return `<span class="pd-badge pd-b-${cls}" title="优先级：${w.priority}">${w.priority}</span>`;
 };
 
-const sortWorks = (list: Work[], mode: 'name' | 'priority'): Work[] =>
-	[...list].sort((a, b) => {
-		if (mode === 'priority') {
-			const d = prioRank(a.priority) - prioRank(b.priority);
-			if (d) return d;
-		}
-		return byNameZh(a.title, b.title);
-	});
-
 /**
- * 0.9.5：组内按父子关系排成树——父工作在上，子文档缩进挂在父下（多层递归，如 个人Agent管理 → 豆包学习记录 → 豆包工作·AI同事）。
- * 父工作不在本组（被 showClosed 隐藏，或子文档的 domain 与父不同）时，子文档当根节点照常排序；同级排序仍按 sortWorks（名称 / 优先级）。
+ * 0.9.5/0.9.6：组内按父子关系排成树——沿用树形排序既有口径 `treeSort`（0.7.6）：
+ * 同层**先按有没有子任务分档（无子任务的在前、带子任务的垫后），再在档内按 名称 / 优先级 排**，
+ * 然后父工作在上、子文档用 `.pd-kids` 缩进挂在父下（多层递归）。
+ * 父工作不在本组（被 showClosed 隐藏，或子文档 domain 与父不同）→ 子文档当根节点照常排。
  */
 function treeHtml(items: Work[], mode: 'name' | 'priority', render: (w: Work) => string): string {
-	const sorted = sortWorks(items, mode);
-	const byPath = new Map(sorted.map(w => [pathKey(w.path), w]));
+	const cmp = mode === 'priority' ? byPriorityThenTitle : (a: Work, b: Work) => byNameZh(a.title, b.title);
+	const ordered = treeSort(items, undefined, cmp);
+	const byPath = new Map(ordered.map(w => [pathKey(w.path), w]));
 	const kidsOf = new Map<string, Work[]>();
 	const roots: Work[] = [];
-	for (const w of sorted) {
+	for (const w of ordered) {
 		const pk = w.parentPath ? pathKey(w.parentPath) : '';
 		const p = pk && pk !== pathKey(w.path) ? byPath.get(pk) : undefined;
 		if (p) {
@@ -127,8 +123,8 @@ function treeHtml(items: Work[], mode: 'name' | 'priority', render: (w: Work) =>
 		return render(w) + (kids ? `<div class="pd-kids">${kids}</div>` : '');
 	};
 	const out = roots.map(build).join('');
-	// 环兜底（A 的父是 B、B 的父是 A）：没走到的按根节点补回
-	return out + sorted.filter(w => !seen.has(pathKey(w.path))).map(build).join('');
+	// 环兜底（A 的父是 B、B 的父是 A）：treeSort 垫尾的项按根节点补回
+	return out + ordered.filter(w => !seen.has(pathKey(w.path))).map(w => build(w)).join('');
 }
 
 const empty = (title: string, hint = '', action = '') =>

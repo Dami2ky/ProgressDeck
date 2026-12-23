@@ -34,6 +34,16 @@ async function findConfigDir(vaultDir) {
 }
 
 const root = resolve(import.meta.dirname, '..');
+// main.js 是构建产物、不入库：合并 / 切分支后必须在当前仓库根重新 npm run build，否则装进去的是旧包
+let newestSrc = await mtime(join(root, 'main.ts'));
+for (const f of await readdir(join(root, 'src'))) {
+	if (f.endsWith('.ts')) newestSrc = Math.max(newestSrc, await mtime(join(root, 'src', f)));
+}
+if ((await mtime(join(root, 'main.js'))) < newestSrc) {
+	console.error('main.js 比源码旧：先在仓库根执行 npm run build，再装库');
+	process.exit(1);
+}
+
 const vaultDir = resolve(vault);
 if (!(await mtime(join(vaultDir, '.obsidian')))) {
 	console.error(`「${vaultDir}」不是 Obsidian 库：里面没有 .obsidian 目录`);

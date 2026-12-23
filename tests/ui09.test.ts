@@ -431,4 +431,20 @@ test('0.9.5：主题域组内按父子排树——父在上、子缩进在下、
 	const hk = mk('docs/hk.md', { title: '乙子', domain: 'D', priority: '高', parentPath: 'docs/lp.md' });
 	const h2 = contentHtml(comp([hk, lp]), domUi({ sort: 'priority' }));
 	assert.ok(h2.indexOf('docs/lp.md') < h2.indexOf('docs/hk.md'));
+
+	// 0.9.6：沿用 0.7.6 既有口径——同层先分档（无子任务的在前、带子任务的垫后），档内再按名称 / 优先级
+	const leaf = mk('docs/aa-leaf.md', { title: '甲叶子', domain: 'D' });
+	const hub = mk('docs/zb-hub.md', { title: '乙主干', domain: 'D' });
+	const kid = mk('docs/zb-kid.md', { title: '丙子项', domain: 'D', parentPath: 'docs/zb-hub.md' });
+	const h3 = contentHtml(comp([hub, kid, leaf]), domUi());
+	const jLeaf = h3.indexOf('docs/aa-leaf.md'), jHub = h3.indexOf('docs/zb-hub.md'), jKid = h3.indexOf('docs/zb-kid.md');
+	assert.ok(jLeaf >= 0 && jHub > jLeaf && jKid > jHub, '无子任务的叶子在前；带子任务的父在后，子缩进挂其下');
+	// 同一父下：无子任务的子在前，带子任务的子垫后（都是父工作的孩子：ZCode学习记录 带子、其余叶子）
+	const pc = mk('docs/pc.md', { title: '父', domain: 'D' });
+	const cLeaf = mk('docs/c-leaf.md', { title: '甲叶子子项', domain: 'D', parentPath: 'docs/pc.md' });
+	const cMid = mk('docs/c-mid.md', { title: '乙带子子项', domain: 'D', parentPath: 'docs/pc.md' });
+	const cGrand = mk('docs/c-grand.md', { title: '丙孙项', domain: 'D', parentPath: 'docs/c-mid.md' });
+	const h4 = contentHtml(comp([pc, cMid, cGrand, cLeaf]), domUi());
+	const k1 = h4.indexOf('docs/c-leaf.md'), k2 = h4.indexOf('docs/c-mid.md'), k3 = h4.indexOf('docs/c-grand.md');
+	assert.ok(k1 >= 0 && k2 > k1 && k3 > k2, '子层同样：无子的子项在前，带子的子项垫后，孙项缩进其下');
 });
