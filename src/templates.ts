@@ -100,6 +100,37 @@ const sortWorks = (list: Work[], mode: 'name' | 'priority'): Work[] =>
 		return byNameZh(a.title, b.title);
 	});
 
+/**
+ * 0.9.5：组内按父子关系排成树——父工作在上，子文档缩进挂在父下（多层递归，如 个人Agent管理 → 豆包学习记录 → 豆包工作·AI同事）。
+ * 父工作不在本组（被 showClosed 隐藏，或子文档的 domain 与父不同）时，子文档当根节点照常排序；同级排序仍按 sortWorks（名称 / 优先级）。
+ */
+function treeHtml(items: Work[], mode: 'name' | 'priority', render: (w: Work) => string): string {
+	const sorted = sortWorks(items, mode);
+	const byPath = new Map(sorted.map(w => [pathKey(w.path), w]));
+	const kidsOf = new Map<string, Work[]>();
+	const roots: Work[] = [];
+	for (const w of sorted) {
+		const pk = w.parentPath ? pathKey(w.parentPath) : '';
+		const p = pk && pk !== pathKey(w.path) ? byPath.get(pk) : undefined;
+		if (p) {
+			const arr = kidsOf.get(pk);
+			if (arr) arr.push(w);
+			else kidsOf.set(pk, [w]);
+		} else roots.push(w);
+	}
+	const seen = new Set<string>();
+	const build = (w: Work): string => {
+		const k = pathKey(w.path);
+		if (seen.has(k)) return '';
+		seen.add(k);
+		const kids = (kidsOf.get(k) ?? []).map(build).join('');
+		return render(w) + (kids ? `<div class="pd-kids">${kids}</div>` : '');
+	};
+	const out = roots.map(build).join('');
+	// 环兜底（A 的父是 B、B 的父是 A）：没走到的按根节点补回
+	return out + sorted.filter(w => !seen.has(pathKey(w.path))).map(build).join('');
+}
+
 const empty = (title: string, hint = '', action = '') =>
 	`<div class="pd-empty"><b>${title}</b>${hint ? `<div class="pd-hint">${hint}</div>` : ''}${action ? `<div class="pd-empty-acts">${action}</div>` : ''}</div>`;
 
@@ -277,10 +308,10 @@ function rowHtml(w: Work, c: Computed, opts: { showDomain?: boolean } = {}): str
 	);
 }
 
-function groupHtml(title: string, items: Work[], c: Computed, opts: { showDomain?: boolean; headClass?: string } = {}): string {
+function groupHtml(title: string, items: Work[], c: Computed, opts: { showDomain?: boolean; headClass?: string; sort?: 'name' | 'priority' } = {}): string {
 	return (
 		`<div class="pd-group"><div class="pd-dhead${opts.headClass ?? ''}"><span>${escapeHtml(title)}</span><span class="pd-cnt">${items.length}</span></div>` +
-		items.map(w => rowHtml(w, c, opts)).join('') +
+		treeHtml(items, opts.sort ?? 'name', w => rowHtml(w, c, opts)) +
 		'</div>'
 	);
 }
@@ -400,8 +431,8 @@ function renderDomain(c: Computed, ui: UiState): string {
 	// 无子域的顶级域组标题放大（0.9.1）：顶级（不含 /）且没有任何下级域；带子域的保持原字号
 	const isPlainTop = (k: string) => !!k && !k.includes('/') && !keys.some(o => o !== k && o.startsWith(k + '/'));
 	const groups = keys
-		.map(k => ({ key: k, items: sortWorks(source.filter(w => (w.domain ?? '').toLowerCase() === k), ui.sort) }))
-		.map(g => groupHtml(g.key || '未归域', g.items, c, { headClass: isPlainTop(g.key) ? ' pd-dhead-lg' : '' }))
+		.map(k => ({ key: k, items: source.filter(w => (w.domain ?? '').toLowerCase() === k) }))
+		.map(g => groupHtml(g.key || '未归域', g.items, c, { headClass: isPlainTop(g.key) ? ' pd-dhead-lg' : '', sort: ui.sort }))
 		.join('');
 	return (
 		'<div class="pd-page">' +
@@ -426,7 +457,7 @@ function renderAllAssistants(c: Computed, ui: UiState, feishu: FeishuSession[]):
 	const groups = insts
 		.map(i => ({ i, items: list.filter(w => workInstances(w, feishu, shared).includes(i.key)) }))
 		.filter(g => g.items.length)
-		.map(g => groupHtml(instanceHead(g.i), sortWorks(g.items, ui.sort), c, { showDomain: true }))
+		.map(g => groupHtml(instanceHead(g.i), g.items, c, { showDomain: true, sort: ui.sort }))
 		.join('');
 	return (
 		'<div class="pd-page">' +
@@ -465,7 +496,7 @@ function renderAssistant(c: Computed, ui: UiState, selected: string | null): str
 		const ib = PROJECT_ORDER.indexOf(b);
 		return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || byNameZh(a, b);
 	});
-	const groups = projectKeys.map(p => groupHtml(p, sortWorks(byProj.get(p)!, ui.sort), c, { showDomain: true })).join('');
+	const groups = projectKeys.map(p => groupHtml(p, byProj.get(p)!, c, { showDomain: true, sort: ui.sort })).join('');
 	return (
 		'<div class="pd-page">' +
 		`<div class="pd-phead"><div><h1>${escapeHtml(instanceHead(inst))}</h1>` +

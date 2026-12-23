@@ -394,3 +394,41 @@ test('0.9.4：豆包工作按共享多端合并（设备并集、单个实例）
 	assert.ok(phone.includes('<div class="pd-dhead"><span>手机云电脑</span>'));
 	assert.ok(phone.includes('乙') && !phone.includes('甲'));
 });
+
+test('0.9.5：主题域组内按父子排树——父在上、子缩进在下、多层递归；父不在本组时子文档当根', () => {
+	const domUi = (over: Partial<UiState> = {}): UiState => ({ ...initialUi(), tab: 'domain', domain: 'D', ...over });
+	const parent = mk('docs/zuqiu.md', { title: '足球', domain: 'D' });
+	const child = mk('docs/he.md', { title: '2027年贺岁杯', domain: 'D', parentPath: 'docs/zuqiu.md' });
+	const c1 = comp([child, parent]);
+	const html = contentHtml(c1, domUi());
+	// 按名称序子文档（2027…）本来在父（足球）之前；现在父在上、子缩进挂在 pd-kids 里
+	const ip = html.indexOf('data-path="docs/zuqiu.md"');
+	const ic = html.indexOf('data-path="docs/he.md"');
+	assert.ok(ip >= 0 && ic > ip, '父工作应排在子文档前面');
+	assert.ok(html.includes('<div class="pd-kids"><div class="pd-row" draggable="true" data-action="open" data-path="docs/he.md"'));
+
+	// 三层：个人Agent管理 → 豆包学习记录 → 豆包工作·AI同事
+	const p = mk('docs/agent.md', { title: '个人Agent管理', domain: 'S' });
+	const m = mk('docs/doubao.md', { title: '豆包学习记录', domain: 'S', parentPath: 'docs/agent.md' });
+	const g = mk('docs/doubao-work.md', { title: '豆包工作·AI同事', domain: 'S', parentPath: 'docs/doubao.md' });
+	const html2 = contentHtml(comp([g, m, p]), domUi({ domain: 'S' }));
+	const i1 = html2.indexOf('docs/agent.md'), i2 = html2.indexOf('docs/doubao.md'), i3 = html2.indexOf('docs/doubao-work.md');
+	assert.ok(i1 >= 0 && i2 > i1 && i3 > i2, '三层应逐层缩进');
+	assert.equal((html2.match(/class="pd-kids"/g) ?? []).length, 2, '两层子级各包一个 pd-kids');
+
+	// 父工作被隐藏（完成态、未开显示已完成）或子文档 domain 与父不同 → 子文档当根节点照常列出
+	const hiddenParent = mk('docs/old.md', { title: '旧父', domain: 'S', status: '完成' });
+	const orphan = mk('docs/orphan.md', { title: '孤儿', domain: 'S', parentPath: 'docs/old.md' });
+	const otherDom = mk('docs/fam.md', { title: '家庭资料库搭建与结构', domain: '家庭日常', parentPath: 'docs/doubao.md' });
+	const html3 = contentHtml(comp([hiddenParent, orphan]), domUi({ domain: 'S' }));
+	assert.ok(html3.includes('data-path="docs/orphan.md"'), '父被隐藏时子文档仍列出');
+	assert.ok(!html3.includes('<div class="pd-kids">'), '父不在本组时不缩进，当根节点');
+	const html4 = contentHtml(comp([hiddenParent, orphan, m, p, otherDom]), domUi({ domain: '家庭日常' }));
+	assert.ok(html4.includes('家庭资料库搭建与结构') && !html4.includes('<div class="pd-kids">'), '子文档 domain 与父不同：在自域当根');
+
+	// 按优先级排序：父（低）仍排在子（高）之上，子只在父下面按优先级排
+	const lp = mk('docs/lp.md', { title: '甲父', domain: 'D', priority: '低' });
+	const hk = mk('docs/hk.md', { title: '乙子', domain: 'D', priority: '高', parentPath: 'docs/lp.md' });
+	const h2 = contentHtml(comp([hk, lp]), domUi({ sort: 'priority' }));
+	assert.ok(h2.indexOf('docs/lp.md') < h2.indexOf('docs/hk.md'));
+});
