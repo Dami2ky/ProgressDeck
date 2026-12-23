@@ -448,3 +448,24 @@ test('0.9.5：主题域组内按父子排树——父在上、子缩进在下、
 	const k1 = h4.indexOf('docs/c-leaf.md'), k2 = h4.indexOf('docs/c-mid.md'), k3 = h4.indexOf('docs/c-grand.md');
 	assert.ok(k1 >= 0 && k2 > k1 && k3 > k2, '子层同样：无子的子项在前，带子的子项垫后，孙项缩进其下');
 });
+
+test('0.9.9：详情页任务清单隐藏已完成项、保留原始索引（写回不错位）；全部完成时给独立空态', () => {
+	const w = mk('docs/a.md', {
+		checklist: [
+			{ text: '已做甲', done: true },
+			{ text: '待做乙', done: false },
+			{ text: '已做丙', done: true },
+			{ text: '待做丁', done: false },
+		],
+	});
+	const c = comp([w], [], 'ready');
+	const html = contentHtml(c, { ...initialUi(), tab: 'focus', work: w.path });
+	assert.ok(!html.includes('已做甲') && !html.includes('已做丙'), '已完成项不再显示');
+	assert.ok(html.includes('待做乙') && html.includes('待做丁'), '未完成项照常显示');
+	assert.ok(html.includes('data-task="1"') && html.includes('data-task="3"'), 'data-task 保留原始索引');
+	assert.ok(!html.includes('data-task="0"') && !html.includes('data-task="2"'));
+	assert.ok(html.includes('2 / 4'), '卡片计数仍显示已完成 / 总数');
+	const allDone = mk('docs/b.md', { checklist: [{ text: '已做', done: true }] });
+	const html2 = contentHtml(comp([allDone], [], 'ready'), { ...initialUi(), tab: 'focus', work: allDone.path });
+	assert.ok(html2.includes('全部已完成') && !html2.includes('暂无任务清单'));
+});

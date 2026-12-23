@@ -563,14 +563,18 @@ function detailHtml(w: Work, c: Computed): string {
 			.map(x => `<option value="${escapeHtml(x.path)}"${w.parentPath && pathKey(x.path) === pathKey(w.parentPath) ? ' selected' : ''}>${escapeHtml(x.title)}</option>`)
 			.join('') +
 		'</select>';
-	const tasks = w.checklist.length
-		? w.checklist
+	// 0.9.9：已完成的任务不再显示；data-task 保留 checklist 原始索引，勾选未完成时写回文档对应行不错位
+	const openTasks = w.checklist.map((t, i) => ({ t, i })).filter(x => !x.t.done);
+	const tasks = openTasks.length
+		? openTasks
 				.map(
-					(t, i) =>
-						`<label class="pd-task${t.done ? ' done' : ''}"><input type="checkbox" data-task="${i}" data-path="${p}"${t.done ? ' checked' : ''}><span class="pd-t">${escapeHtml(t.text)}</span></label>`,
+					({ t, i }) =>
+						`<label class="pd-task"><input type="checkbox" data-task="${i}" data-path="${p}"><span class="pd-t">${escapeHtml(t.text)}</span></label>`,
 				)
 				.join('')
-		: '<div class="pd-small-empty">暂无任务清单（正文用 - [ ] 添加）</div>';
+		: w.checklist.length
+			? '<div class="pd-small-empty">全部已完成</div>'
+			: '<div class="pd-small-empty">暂无任务清单（正文用 - [ ] 添加）</div>';
 	const guard = (c.sessions ?? []).filter(s => s.anchors.some(a => sessionReach(a, w)));
 	const rows = (feishu ?? []).filter(s => sessionReach(s.anchorPath, w));
 	const sessions = mergeSessions(guard, rows);
