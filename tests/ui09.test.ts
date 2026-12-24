@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import {
 	agentInstances,
 	assistantDevices,
@@ -468,4 +470,12 @@ test('0.9.9：详情页任务清单隐藏已完成项、保留原始索引（写
 	const allDone = mk('docs/b.md', { checklist: [{ text: '已做', done: true }] });
 	const html2 = contentHtml(comp([allDone], [], 'ready'), { ...initialUi(), tab: 'focus', work: allDone.path });
 	assert.ok(html2.includes('全部已完成') && !html2.includes('暂无任务清单'));
+});
+
+test('0.9.10：窄屏（≤640px）收起左栏时布局转纵向，横向通栏窄条不挤掉主区清单', () => {
+	const css = readFileSync(resolve(process.cwd(), 'styles.css'), 'utf8');
+	const narrow = css.slice(css.indexOf('@container (max-width: 640px)'));
+	assert.ok(narrow.includes('.pd.pd-side-collapsed .pd-layout { flex-direction: column; }'));
+	assert.ok(narrow.includes('.pd.pd-side-collapsed .pd-content { width: 100%; min-height: 0; }'));
+	assert.ok(narrow.includes('.pd-rail-label { writing-mode: horizontal-tb; max-width: 100%; min-width: 0; }'));
 });
