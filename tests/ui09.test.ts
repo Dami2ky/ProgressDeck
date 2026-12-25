@@ -19,7 +19,7 @@ import {
 import type { FeishuSession } from '../src/feishuReader';
 import { parseRecordList } from '../src/feishuReader';
 import { toggleChecklistInText } from '../src/vaultReader';
-import { ALL_ASSISTANTS, canRetireWork, contentHtml, initialUi, sideHtml, UiState } from '../src/templates';
+import { ALL_ASSISTANTS, canRetireWork, contentHtml, initialUi, retireViewState, sideHtml, UiState } from '../src/templates';
 import { sideCollapsed, sideRailLabel, sideToggleHtml } from '../src/templates';
 
 const mk = (path: string, extra: Partial<Work> = {}): Work => ({
@@ -514,4 +514,47 @@ test('0.9.11：清理按钮仅出现在「完成 + #Archive + 无子文档」的
 	assert.ok(detail.indexOf('data-edit="status"') < detail.indexOf(btn(ready)));
 	const noBtnDetail = contentHtml(c, { ...initialUi(), tab: 'focus', work: noArchive.path });
 	assert.ok(!noBtnDetail.includes('data-action="retireWork"'));
+});
+
+test('0.9.12：清理后导航——详情页跳父工作，无父回上次域/智能体列表，列表页里不动', () => {
+	const parent = mk('docs/parent.md', { title: '父', status: '进行' });
+	const child = mk('docs/child.md', { title: '子', status: '完成', archived: true, parentPath: parent.path });
+	const lone = mk('docs/lone.md', { title: '孤', status: '完成', archived: true });
+	const works = [parent, child, lone];
+	const domainList: UiState = { ...initialUi(), tab: 'domain', domain: 'Software/VC' };
+	const assistantList: UiState = { ...initialUi(), tab: 'assistant', assistant: 'WorkBuddy@MBP14', assistantCollapsed: true };
+	const focusList: UiState = { ...initialUi(), tab: 'focus', scope: 'all' };
+
+	// 列表页里清理：视图与历史都不动
+	const onList = retireViewState(domainList, [], lone.path, works);
+	assert.equal(onList.ui, domainList);
+	assert.deepEqual(onList.history, []);
+
+	// 详情页清理有父工作的工作：跳到父工作，返回键回到列表
+	const childDetail: UiState = { ...domainList, work: child.path };
+	const toParent = retireViewState(childDetail, [domainList], child.path, works);
+	assert.equal(toParent.ui.work, parent.path);
+	assert.equal(toParent.ui.tab, 'domain');
+	assert.deepEqual(toParent.history, [domainList]);
+
+	// 详情页清理无父工作的工作：回到进入详情前最近一次列表态（主题域 / 智能体 / 聚焦）
+	const loneFromDomain = retireViewState({ ...domainList, work: lone.path }, [domainList], lone.path, works);
+	assert.equal(loneFromDomain.ui.work, null);
+	assert.equal(loneFromDomain.ui.tab, 'domain');
+	assert.equal(loneFromDomain.ui.domain, 'Software/VC');
+	assert.deepEqual(loneFromDomain.history, []);
+	const loneFromAssistant = retireViewState({ ...assistantList, work: lone.path }, [assistantList], lone.path, works);
+	assert.equal(loneFromAssistant.ui.work, null);
+	assert.equal(loneFromAssistant.ui.tab, 'assistant');
+	assert.equal(loneFromAssistant.ui.assistant, 'WorkBuddy@MBP14');
+	assert.equal(loneFromAssistant.ui.assistantCollapsed, true);
+	const loneFromFocus = retireViewState({ ...focusList, work: lone.path }, [focusList], lone.path, works);
+	assert.equal(loneFromFocus.ui.tab, 'focus');
+	assert.equal(loneFromFocus.ui.work, null);
+
+	// 多级详情（列表 → 父详情 → 子详情）：清理无父的子后回到列表，不残留中间详情历史
+	const nested = retireViewState({ ...domainList, work: lone.path }, [domainList, { ...domainList, work: parent.path }], lone.path, works);
+	assert.equal(nested.ui.work, null);
+	assert.equal(nested.ui.tab, 'domain');
+	assert.deepEqual(nested.history, []);
 });

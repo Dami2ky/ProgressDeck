@@ -78,6 +78,34 @@ export const initialUi = (): UiState => ({
 	q: '',
 });
 
+export interface RetireViewState {
+	ui: UiState;
+	history: UiState[];
+}
+
+/**
+ * 0.9.12：清理后导航状态（纯函数，依赖删除前的快照）。
+ * - 在列表页（主题域 / 智能体 / 聚焦）清理：视图与历史都不动，仅由刷新把该项从列表移除。
+ * - 在详情页清理：优先跳到父工作详情页；无父工作则回到进入详情前最近一次的列表态
+ *   （保留当时的页签与选中的域 / 智能体），同时丢弃被替换的详情历史，避免「← 返回」落回已删工作。
+ */
+export function retireViewState(
+	ui: UiState,
+	history: readonly UiState[],
+	path: string,
+	works: readonly Work[],
+): RetireViewState {
+	if (!ui.work || pathKey(ui.work) !== pathKey(path)) return { ui, history: [...history] };
+	const w = works.find(x => pathKey(x.path) === pathKey(path));
+	const parent =
+		w?.parentPath && works.some(x => pathKey(x.path) === pathKey(w.parentPath!)) ? w.parentPath : null;
+	const h = [...history];
+	while (h.length && h[h.length - 1].work) h.pop();
+	if (parent) return { ui: { ...ui, work: parent }, history: h };
+	const list = h.pop() ?? { ...initialUi(), collapsed: [...ui.collapsed] };
+	return { ui: { ...list, work: null, collapsed: [...list.collapsed] }, history: h };
+}
+
 /* ---------- 小工具 ---------- */
 
 const count = (v: number | string) => `<span class="pd-n">${v}</span>`;

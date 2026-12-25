@@ -19,7 +19,7 @@ import {
 	Snapshot,
 	StatusName,
 } from './model';
-import { ALL_ASSISTANTS, initialUi, UiState } from './templates';
+import { ALL_ASSISTANTS, initialUi, retireViewState, UiState } from './templates';
 import * as T from './templates';
 
 export interface ViewHost {
@@ -148,10 +148,13 @@ export class ProgressDeckView extends ItemView {
 			content.innerHTML = '<div class="pd-empty"><b>正在读取…</b><div class="pd-hint">库比较大时会慢一两秒。</div></div>';
 			return;
 		}
-		// 智能体页保证有选中项（0.9.4：按智能体实例键，助手@设备）
-		if (this.ui.tab === 'assistant' && !this.ui.assistant) {
+		// 智能体页保证有选中项（0.9.4：按智能体实例键，助手@设备）；0.9.12：清理后若原实例消失也落到现存实例
+		if (this.ui.tab === 'assistant') {
 			const shared = this.host.settings.sharedAssistants ?? DEFAULT_SHARED_ASSISTANTS;
-			this.ui.assistant = agentInstances(g.works, g.feishuSessions ?? [], this.ui.showClosed, shared)[0]?.key ?? null;
+			const keys = agentInstances(g.works, g.feishuSessions ?? [], this.ui.showClosed, shared).map(i => i.key);
+			if (!this.ui.assistant || (this.ui.assistant !== ALL_ASSISTANTS && !keys.includes(this.ui.assistant))) {
+				this.ui.assistant = keys[0] ?? null;
+			}
 		}
 		this.html('.pd-tabs', T.tabsHtml(this.ui));
 		const side = T.sideHtml(g, this.ui);
@@ -296,8 +299,14 @@ export class ProgressDeckView extends ItemView {
 				break;
 			case 'retireWork':
 				// 0.9.11：清理已完成且 #Archive 的叶子工作；阻止外层行的 open 动作
+				// 0.9.12：详情页清理后先定好跳转目标（依赖删除前的 parentPath），再写文档
 				ev.stopPropagation();
-				if (path) void this.host.retireWork(path);
+				if (path) {
+					const next = retireViewState(this.ui, this.history, path, this.global?.works ?? []);
+					this.ui = next.ui;
+					this.history = next.history;
+					void this.host.retireWork(path).then(() => this.render());
+				}
 				break;
 			case 'back':
 				this.back();
