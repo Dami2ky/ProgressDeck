@@ -19,7 +19,7 @@ import {
 import type { FeishuSession } from '../src/feishuReader';
 import { parseRecordList } from '../src/feishuReader';
 import { toggleChecklistInText } from '../src/vaultReader';
-import { ALL_ASSISTANTS, contentHtml, initialUi, sideHtml, UiState } from '../src/templates';
+import { ALL_ASSISTANTS, canRetireWork, contentHtml, initialUi, sideHtml, UiState } from '../src/templates';
 import { sideCollapsed, sideRailLabel, sideToggleHtml } from '../src/templates';
 
 const mk = (path: string, extra: Partial<Work> = {}): Work => ({
@@ -478,4 +478,40 @@ test('0.9.10：窄屏（≤640px）收起左栏时布局转纵向，横向通栏
 	assert.ok(narrow.includes('.pd.pd-side-collapsed .pd-layout { flex-direction: column; }'));
 	assert.ok(narrow.includes('.pd.pd-side-collapsed .pd-content { width: 100%; min-height: 0; }'));
 	assert.ok(narrow.includes('.pd-rail-label { writing-mode: horizontal-tb; max-width: 100%; min-width: 0; }'));
+});
+
+test('0.9.11：清理按钮仅出现在「完成 + #Archive + 无子文档」的工作上，列表行与详情页「完成」标签后都添加', () => {
+	const ready = mk('docs/ready.md', { title: '可清理', status: '完成', archived: true, domain: 'Software/VC', priority: '高' });
+	const noArchive = mk('docs/no-archive.md', { title: '未归档', status: '完成' });
+	const hasKid = mk('docs/has-kid.md', {
+		title: '有子文档',
+		status: '完成',
+		archived: true,
+		children: [{ path: 'docs/kid.md', title: '子', mtime: 0 }],
+	});
+	const active = mk('docs/active.md', { title: '进行中', status: '进行', archived: true });
+	const c = comp([ready, noArchive, hasKid, active], [], 'ready');
+	assert.equal(canRetireWork(ready), true);
+	assert.equal(canRetireWork(noArchive), false);
+	assert.equal(canRetireWork(hasKid), false);
+	assert.equal(canRetireWork(active), false);
+
+	const btn = (w: Work) => `data-action="retireWork" data-path="${w.path}"`;
+	// 主题域列表行（rowHtml）与聚焦页列表行（focusNode）两处渲染
+	const domHtml = contentHtml(c, { ...initialUi(), tab: 'domain', domain: 'Software/VC', showClosed: true });
+	assert.ok(domHtml.includes(btn(ready)));
+	assert.ok(!domHtml.includes(btn(noArchive)) && !domHtml.includes(btn(hasKid)));
+	const jChip = domHtml.indexOf('>完成</span>'), jBtn = domHtml.indexOf(btn(ready));
+	assert.ok(jChip >= 0 && jBtn > jChip, '列表行里按钮紧跟在「完成」标签之后');
+	const focusHigh = contentHtml(c, { ...initialUi(), tab: 'focus', showClosed: true, scope: 'high' });
+	assert.ok(focusHigh.includes(btn(ready)), '聚焦页高优先级树（focusNode）同样渲染按钮');
+	const focusAll = contentHtml(c, { ...initialUi(), tab: 'focus', showClosed: true, scope: 'all' });
+	assert.ok(focusAll.includes(btn(ready)), '聚焦页全部未结项（rowHtml）同样渲染按钮');
+	assert.ok(!focusHigh.includes(btn(noArchive)) && !focusHigh.includes(btn(hasKid)));
+	// 详情页：状态下拉（完成）后紧跟清理按钮
+	const detail = contentHtml(c, { ...initialUi(), tab: 'focus', work: ready.path });
+	assert.ok(detail.includes(btn(ready)));
+	assert.ok(detail.indexOf('data-edit="status"') < detail.indexOf(btn(ready)));
+	const noBtnDetail = contentHtml(c, { ...initialUi(), tab: 'focus', work: noArchive.path });
+	assert.ok(!noBtnDetail.includes('data-action="retireWork"'));
 });

@@ -86,6 +86,15 @@ const pathKey = (p: string) => p.toLowerCase();
 
 const statusCls = (s: string) => ({ 计划: 's-plan', 进行: 's-active', 在用: 's-inuse', 搁置: 's-hold', 完成: 's-done' }[s] ?? 's-plan');
 const statusChip = (w: Work) => `<span class="pd-schip ${statusCls(w.status)}">${escapeHtml(w.status)}</span>`;
+
+/** 0.9.11：已完成 + 已打 #Archive + 无子文档的工作，可一键从 PD 清理（删 status / domain / parent / next）。 */
+export const canRetireWork = (w: Work): boolean => w.status === '完成' && w.archived && w.children.length === 0;
+
+/** 「完成」标签后的清理按钮；点击由 view.ts 的 data-action="retireWork" 接管并阻止冒泡。 */
+const retireButton = (w: Work): string =>
+	canRetireWork(w)
+		? `<button class="pd-retire" data-action="retireWork" data-path="${escapeHtml(w.path)}" title="从 ProgressDeck 清理：删除文档 frontmatter 的 status / domain / parent / next（可撤销）" aria-label="清理已完成工作">清理</button>`
+		: '';
 const prioRank = (p: string) => (p === '高' ? 0 : p === '中' ? 1 : p === '低' ? 2 : 3);
 
 /** 0.9.0：未设优先级（prioritySet === false）不显示徽标。 */
@@ -310,7 +319,7 @@ function rowHtml(w: Work, c: Computed, opts: { showDomain?: boolean } = {}): str
 	const high = w.priority === '高' && w.prioritySet !== false;
 	return (
 		`<div class="pd-row${high ? ' pd-row-high' : ''}" draggable="true" data-action="open" data-path="${escapeHtml(w.path)}" title="点开详情；拖到左栏域节点可改归属">` +
-		`<div class="pd-row-main"><span class="pd-row-title">${escapeHtml(w.title)}</span>${prioBadge(w)}${statusChip(w)}</div>` +
+		`<div class="pd-row-main"><span class="pd-row-title">${escapeHtml(w.title)}</span>${prioBadge(w)}${statusChip(w)}${retireButton(w)}</div>` +
 		`<span class="pd-row-right">${opts.showDomain ? `<span class="pd-row-domain">${escapeHtml((w.domain ?? '未归域').replace(/\//g, ' / '))}</span>` : ''}${sessionBadge(w, c)}` +
 		`<span class="pd-row-meta">${ago(silentDays(w, today))}</span>` +
 		`<button class="pd-row-note" data-action="note" data-path="${escapeHtml(w.path)}" title="分屏打开文档（已在页签则跳转）">↗</button>` +
@@ -344,7 +353,7 @@ function focusNode(w: Work, c: Computed, sc: ReturnType<typeof focusScope>, ui: 
 		caret +
 		`<div class="pd-row-main"><span class="pd-row-title">${escapeHtml(w.title)}</span>` +
 		(isAncestor ? '<span class="pd-tag-anc">父工作</span>' : '') +
-		`${prioBadge(w)}${statusChip(w)}</div>` +
+		`${prioBadge(w)}${statusChip(w)}${retireButton(w)}</div>` +
 		`<span class="pd-row-right">${sessionBadge(w, c)}<span class="pd-row-meta">${ago(silentDays(w, c.opts.today))}</span>` +
 		`<button class="pd-row-note" data-action="note" data-path="${escapeHtml(w.path)}" title="分屏打开文档（已在页签则跳转）">↗</button>` +
 		'<span class="pd-chev">›</span></span></div>' +
@@ -607,7 +616,7 @@ function detailHtml(w: Work, c: Computed): string {
 		`<button class="pd-open-btn" data-action="note" data-path="${p}" title="分屏打开这篇文档（已在页签则跳转）">↗ 分屏打开文档</button>` +
 		'</div>' +
 		`<div class="pd-detail-head"><h1>${escapeHtml(w.title)}</h1>` +
-		`<div class="pd-chips">${statusSel}${prioSel}${archived}<span class="pd-row-meta">${ago(sd)}改动</span></div>` +
+		`<div class="pd-chips">${statusSel}${retireButton(w)}${prioSel}${archived}<span class="pd-row-meta">${ago(sd)}改动</span></div>` +
 		'</div>' +
 		'<div class="pd-next-card"><div class="pd-lbl">下一步</div>' +
 		`<input type="text" class="pd-next-input" data-edit="next" data-path="${p}" value="${escapeHtml(w.next)}" placeholder="下一步做什么…"></div>` +

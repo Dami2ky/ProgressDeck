@@ -173,11 +173,11 @@ export default class ProgressDeckPlugin extends Plugin {
 
 	/**
 	 * 工作台内的字段级修改：直接写回文档属性，统计随后由常规自动刷新跟上。
-	 * next/review/domain 传空值 = 删除该属性。
+	 * status/next/review/domain/parent 传空值 = 删除该属性（0.9.11 起 status 也支持删除，供清理已完成工作用）。
 	 */
 	async patchWork(
 		path: string,
-		patch: Partial<{ status: StatusName; priority: PriorityName | null; next: string; review: string | null; domain: string | null; parent: string | null }>,
+		patch: Partial<{ status: StatusName | null; priority: PriorityName | null; next: string; review: string | null; domain: string | null; parent: string | null }>,
 	): Promise<void> {
 		const file = this.app.vault.getAbstractFileByPath(path);
 		if (!(file instanceof TFile)) {
@@ -186,7 +186,10 @@ export default class ProgressDeckPlugin extends Plugin {
 		}
 		const before = this.snapshot?.works.find(w => w.path === path) ?? null;
 		await this.app.fileManager.processFrontMatter(file, fm => {
-			if (patch.status !== undefined) fm.status = patch.status;
+			if (patch.status !== undefined) {
+				if (patch.status) fm.status = patch.status;
+				else delete fm.status;
+			}
 			if (patch.priority !== undefined) {
 				if (patch.priority) fm.priority = patch.priority;
 				else delete fm.priority;
@@ -211,6 +214,45 @@ export default class ProgressDeckPlugin extends Plugin {
 		if (patch.domain !== undefined && before && (before.domain ?? null) !== (patch.domain ?? null)) {
 			this.domainUndoNotice(path, before.domain ?? null, patch.domain ?? null);
 		}
+	}
+
+	/**
+	 * 0.9.11 清理已完成且已 #Archive 的叶子工作：一次删除 status / domain / parent / next 四个属性，
+	 * 文档本体保留，因此立即退出 PD 的工作集合与父子关系（不再参与筛选与计数）。
+	 * 用 Notice 提供撤销，原值按 frontmatter 原样保存（含 parent 的 [[链接]] 写法），避免误操作不可恢复。
+	 */
+	async retireWork(path: string): Promise<void> {
+		const file = this.app.vault.getAbstractFileByPath(path);
+		if (!(file instanceof TFile)) {
+			new Notice('ProgressDeck：找不到这篇文档，可能已被改名或删除');
+			return;
+		}
+		const keys = ['status', 'domain', 'parent', 'next'] as const;
+		type Retired = Record<(typeof keys)[number], unknown>;
+		const old: Retired = { status: undefined, domain: undefined, parent: undefined, next: undefined };
+		await this.app.fileManager.processFrontMatter(file, fm => {
+			for (const k of keys) {
+				old[k] = fm[k];
+				delete fm[k];
+			}
+		});
+		this.scheduleRefresh(0);
+		const frag = document.createDocumentFragment();
+		frag.appendChild(document.createTextNode(`已从 ProgressDeck 清理「${file.basename}」（status / domain / parent / next）　`));
+		const btn = frag.appendChild(document.createElement('button'));
+		btn.textContent = '撤销';
+		btn.addEventListener('click', () => {
+			notice.hide();
+			void (async () => {
+				const f = this.app.vault.getAbstractFileByPath(path);
+				if (!(f instanceof TFile)) return;
+				await this.app.fileManager.processFrontMatter(f, fm => {
+					for (const k of keys) if (old[k] !== undefined) fm[k] = old[k];
+				});
+				this.scheduleRefresh(0);
+			})();
+		});
+		const notice = new Notice(frag, 10000);
 	}
 
 	/** 任务清单勾选写回（0.9.0）：把正文第 index 条 `- [ ]` / `- [x]` 翻转；越界提示，不改文件。 */

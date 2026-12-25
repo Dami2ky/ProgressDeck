@@ -219,6 +219,12 @@
 .s-inuse { color: var(--pd-green); background: var(--pd-green-soft); }
 .s-hold { color: var(--pd-amber); background: var(--pd-amber-soft); }
 .s-done { color: var(--pd-muted); background: var(--pd-gray-soft); opacity: 0.8; }
+/* 0.9.11：「完成」标签后的清理按钮（已完成 + #Archive + 无子文档才出现；点击删四个属性，可撤销） */
+.pd-retire {
+	font-size: 10.5px; line-height: 1.45; padding: 1px 6px; border-radius: 5px;
+	border: 1px solid var(--pd-border); color: var(--pd-faint); white-space: nowrap; flex-shrink: 0; transition: 0.12s;
+}
+.pd-retire:hover { color: var(--pd-high); border-color: var(--pd-high); background: var(--pd-high-soft); }
 
 /* 分组 */
 .pd-group { margin-bottom: 20px; }

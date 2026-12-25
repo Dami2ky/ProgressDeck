@@ -30,7 +30,7 @@ export interface ViewHost {
 	patchWork(
 		path: string,
 		patch: Partial<{
-			status: StatusName;
+			status: StatusName | null;
 			priority: PriorityName | null;
 			next: string;
 			review: string | null;
@@ -38,6 +38,7 @@ export interface ViewHost {
 			parent: string | null;
 		}>,
 	): Promise<void>;
+	retireWork(path: string): Promise<void>;
 	renameDomain(oldPath: string, newLeaf: string): Promise<void>;
 	createSubDomain(parentPath: string, name: string, workPaths: readonly string[]): Promise<void>;
 	createChildWork(parentPath: string, title: string): Promise<void>;
@@ -292,6 +293,11 @@ export class ProgressDeckView extends ItemView {
 			case 'note':
 				ev.stopPropagation();
 				if (path) this.openNote(path);
+				break;
+			case 'retireWork':
+				// 0.9.11：清理已完成且 #Archive 的叶子工作；阻止外层行的 open 动作
+				ev.stopPropagation();
+				if (path) void this.host.retireWork(path);
 				break;
 			case 'back':
 				this.back();
