@@ -124,7 +124,7 @@ export const canRetireWork = (w: Work): boolean => w.status === '完成' && w.ar
 /** 「完成」标签后的清理按钮；点击由 view.ts 的 data-action="retireWork" 接管并阻止冒泡。 */
 const retireButton = (w: Work): string =>
 	canRetireWork(w)
-		? `<button class="pd-retire" data-action="retireWork" data-path="${escapeHtml(w.path)}" title="从 ProgressDeck 清理：删除文档 frontmatter 的 status / domain / parent / next（可撤销）" aria-label="清理已完成工作">清理</button>`
+		? `<button class="pd-retire" data-action="retireWork" data-path="${escapeHtml(w.path)}" title="从 ProgressDeck 清理：删除文档 frontmatter 的 status / domain / parent / next / review / priority（可撤销）" aria-label="清理已完成工作">清理</button>`
 		: '';
 const prioRank = (p: string) => (p === '高' ? 0 : p === '中' ? 1 : p === '低' ? 2 : 3);
 

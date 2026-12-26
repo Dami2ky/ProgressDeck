@@ -227,9 +227,9 @@ export default class ProgressDeckPlugin extends Plugin {
 			new Notice('ProgressDeck：找不到这篇文档，可能已被改名或删除');
 			return;
 		}
-		const keys = ['status', 'domain', 'parent', 'next'] as const;
+		const keys = ['status', 'domain', 'parent', 'next', 'review', 'priority'] as const;
 		type Retired = Record<(typeof keys)[number], unknown>;
-		const old: Retired = { status: undefined, domain: undefined, parent: undefined, next: undefined };
+		const old: Retired = { status: undefined, domain: undefined, parent: undefined, next: undefined, review: undefined, priority: undefined };
 		await this.app.fileManager.processFrontMatter(file, fm => {
 			for (const k of keys) {
 				old[k] = fm[k];
@@ -238,7 +238,7 @@ export default class ProgressDeckPlugin extends Plugin {
 		});
 		this.scheduleRefresh(0);
 		const frag = document.createDocumentFragment();
-		frag.appendChild(document.createTextNode(`已从 ProgressDeck 清理「${file.basename}」（status / domain / parent / next）　`));
+		frag.appendChild(document.createTextNode(`已从 ProgressDeck 清理「${file.basename}」（status / domain / parent / next / review / priority）　`));
 		const btn = frag.appendChild(document.createElement('button'));
 		btn.textContent = '撤销';
 		btn.addEventListener('click', () => {
