@@ -155,7 +155,7 @@ export default class ProgressDeckPlugin extends Plugin {
 				this.ledgerState = res.ok ? 'ready' : 'error';
 				this.scheduleRefresh(0); // 拿到台账后重画一次
 			};
-			void readFeishuLedger(cfg)
+			void readFeishuLedger(cfg, this.app.vault.getName())
 				.then(store)
 				.catch(() => store({ sessions: [], ok: false }))
 				.then(() => {

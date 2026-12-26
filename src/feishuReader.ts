@@ -56,11 +56,16 @@ function pathMod(): PathMod | null {
  * 0.9.8：飞书链接单元格粘贴时可能把 obsidian:// 自动补成 http://obsidian://（实测台账 2 行）——
  * 先剥掉 http(s):// 前缀再认，否则整行锚解析为 null、会话挂不到工作。
  */
-export function pathFromObsidianUrl(url: string): string | null {
+export function pathFromObsidianUrl(url: string, currentVault?: string): string | null {
 	const u = url.trim().replace(/^https?:\/\/(?=obsidian:\/\/)/i, '');
 	if (!u.startsWith('obsidian://open?')) return null;
 	try {
-		return new URL(u).searchParams.get('file');
+		const params = new URL(u).searchParams;
+		// 跨库不挂（0.9.14，宁缺勿错）：链接显式标了别的库（vault=VaultRain 等）→ 不取路径，
+		// 防跨库路径同名误挂到本库工作上；不带 vault 参数的旧链接放行（当作当前库）。
+		const v = params.get('vault');
+		if (currentVault && v && v.trim().toLowerCase() !== currentVault.trim().toLowerCase()) return null;
+		return params.get('file');
 	} catch {
 		return null;
 	}
@@ -87,7 +92,7 @@ export interface RecordListResult {
  * 单选/多选字段返回的是数组，取第一个；链接单元格取 obsidian:// 的 file 参数。
  * 输出里没有 fields 时退回固定的投影列序：对话名称 / 助手 / 状态 / 锚定文档 / session ID / 管的口（主题归属）。
  */
-export function parseRecordList(jsonText: string): RecordListResult {
+export function parseRecordList(jsonText: string, currentVault?: string): RecordListResult {
 	let j: {
 		ok?: unknown;
 		identity?: unknown;
@@ -142,7 +147,7 @@ export function parseRecordList(jsonText: string): RecordListResult {
 			name,
 			assistant: pick(iAssistant),
 			status: pick(iStatus),
-			anchorPath: anchor ? pathFromObsidianUrl(anchor.url) : null,
+			anchorPath: anchor ? pathFromObsidianUrl(anchor.url, currentVault) : null,
 			sessionId: pick(iSid).trim(),
 			goal: pick(iGoal).trim(),
 			device: pickAll(iDevice).trim(),
@@ -218,13 +223,13 @@ export interface LedgerReadResult {
  * user 优先，失败或 ok=false 退 bot；两档都失败 → ok=false + 空数组。
  * 设置缺项 / 非桌面端（没有 child_process）也按失败返回（未配置由调用方先判掉）。
  */
-export async function readFeishuLedger(cfg: FeishuConfig): Promise<LedgerReadResult> {
+export async function readFeishuLedger(cfg: FeishuConfig, currentVault?: string): Promise<LedgerReadResult> {
 	const cp = childProcess();
 	if (!cp || !cfg.cliPath || !cfg.baseToken || !cfg.tableId) return { ok: false, sessions: [] };
 	for (const identity of ['user' as const, 'bot' as const]) {
 		try {
 			const text = await runOnce(cp, cfg, identity);
-			const parsed = parseRecordList(text);
+			const parsed = parseRecordList(text, currentVault);
 			if (parsed.ok) return { ok: true, sessions: parsed.sessions };
 		} catch {
 			// 这一档身份失败 → 下一档

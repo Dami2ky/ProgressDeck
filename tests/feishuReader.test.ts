@@ -148,3 +148,22 @@ test('parseRecordList：ok=false / 坏 JSON / 空数据', () => {
 	assert.equal(parseRecordList('不是JSON').ok, false);
 	assert.equal(parseRecordList(JSON.stringify({ ok: true, data: {} })).sessions.length, 0);
 });
+
+test('pathFromObsidianUrl/parseRecordList：跨库锚不挂（0.9.14 宁缺勿错）', () => {
+	const rain = '[跨库笔记](obsidian://open?vault=VaultRain&file=%E6%8A%80%E6%9C%AF%E8%B5%84%E6%96%99%2Fx.md)';
+	const damien = '[库内笔记](obsidian://open?vault=VaultDamien&file=docs%2Fa.md)';
+	const noVault = '[未标库](obsidian://open?file=docs%2Fb.md)';
+	// 本函数接收纯 URL（parseMdLink 的输出）；链接标了别的库 → null
+	assert.equal(pathFromObsidianUrl('obsidian://open?vault=VaultRain&file=%E6%8A%80%E6%9C%AF%E8%B5%84%E6%96%99%2Fx.md', 'VaultDamien'), null);
+	// 同库 / 未标库（旧数据兼容）→ 正常取 file（get() 返回解码值）
+	assert.equal(pathFromObsidianUrl('obsidian://open?vault=VaultDamien&file=docs%2Fa.md', 'VaultDamien'), 'docs/a.md');
+	assert.equal(pathFromObsidianUrl('obsidian://open?file=docs%2Fb.md', 'VaultDamien'), 'docs/b.md');
+	// 不传当前库名 → 行为不变（既有测试兼容）；跨库链接的 file 照取（无过滤信息）
+	assert.equal(pathFromObsidianUrl('obsidian://open?vault=VaultRain&file=%E6%8A%80%E6%9C%AF%E8%B5%84%E6%96%99%2Fx.md'), '技术资料/x.md');
+	// parseRecordList 整链：跨库行锚为 null，同库行正常
+	const r = parseRecordList(
+		pack(['对话名称', 'OB锚定文档'], [['跨库行', rain], ['同库行', damien], ['旧格式行', noVault]]),
+		'VaultDamien',
+	);
+	assert.deepEqual(r.sessions.map(x => x.anchorPath), [null, 'docs/a.md', 'docs/b.md']);
+});
