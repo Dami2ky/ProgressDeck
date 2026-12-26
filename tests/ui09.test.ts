@@ -223,10 +223,10 @@ test('主题域页：无子域的顶级域组标题放大，带子域或非顶�
 	const w3 = mk('c.md', { domain: '项目/子域', title: '丙' });
 	const c = comp([w1, w2, w3], [], 'ready');
 	const html = contentHtml(c, { ...initialUi(), tab: 'domain', domain: 'ALL' });
-	assert.ok(html.includes('<div class="pd-dhead pd-dhead-lg"><span>独立域</span>'));
+	assert.ok(html.includes('<button class="pd-gcaret open" data-action="gfold" data-fold="d:独立域" aria-label="展开或收起">▸</button><span>独立域</span>'));
 	// 有子域的顶级域、以及非顶级的子域组都保持常规字号
-	assert.ok(html.includes('<div class="pd-dhead"><span>项目</span>'));
-	assert.ok(html.includes('<div class="pd-dhead"><span>项目/子域</span>'));
+	assert.ok(html.includes('<button class="pd-gcaret open" data-action="gfold" data-fold="d:项目" aria-label="展开或收起">▸</button><span>项目</span>'));
+	assert.ok(html.includes('<button class="pd-gcaret open" data-action="gfold" data-fold="d:项目/子域" aria-label="展开或收起">▸</button><span>项目/子域</span>'));
 });
 
 test('详情页：撤掉「存档」卡，任务清单 / 关联会话 / 相关资料各为一张卡独占一行（0.9.1）', () => {
@@ -275,8 +275,8 @@ test('全部智能体视图：按智能体分组（组头 设备 · 智能体）
 	const c = comp([w1, w2], rows, 'ready');
 	const html = contentHtml(c, { ...initialUi(), tab: 'assistant', assistant: ALL_ASSISTANTS });
 	assert.ok(html.includes('<h1>全部智能体</h1>'));
-	assert.ok(html.includes('<div class="pd-dhead"><span>MBP14 · WorkBuddy</span>'));
-	assert.ok(html.includes('<div class="pd-dhead"><span>ECS · ZCode</span>'));
+	assert.ok(html.includes('<button class="pd-gcaret open" data-action="gfold" data-fold="a:MBP14 · WorkBuddy" aria-label="展开或收起">▸</button><span>MBP14 · WorkBuddy</span>'));
+	assert.ok(html.includes('<button class="pd-gcaret open" data-action="gfold" data-fold="a:ECS · ZCode" aria-label="展开或收起">▸</button><span>ECS · ZCode</span>'));
 	assert.ok(html.includes('pd-row-domain">X</span>'));
 	assert.ok(html.includes('未结项关联工作 2 项'));
 });
@@ -360,8 +360,8 @@ test('0.9.4：同助手多设备拆成独立实例（Hermes@MBP14 / Hermes@ECS�
 	assert.ok(zc.includes('丙') && !zc.includes('甲'));
 	// 全部智能体：组头按实例拆开
 	const all = contentHtml(c, { ...ui, assistant: ALL_ASSISTANTS });
-	assert.ok(all.includes('<div class="pd-dhead"><span>MBP14 · Hermes</span>'));
-	assert.ok(all.includes('<div class="pd-dhead"><span>ECS · Hermes</span>'));
+	assert.ok(all.includes('<button class="pd-gcaret open" data-action="gfold" data-fold="a:MBP14 · Hermes" aria-label="展开或收起">▸</button><span>MBP14 · Hermes</span>'));
+	assert.ok(all.includes('<button class="pd-gcaret open" data-action="gfold" data-fold="a:ECS · Hermes" aria-label="展开或收起">▸</button><span>ECS · Hermes</span>'));
 });
 
 test('0.9.4：豆包工作按共享多端合并（设备并集、单个实例），WorkBuddy 手机端按设备独立成实例', () => {
@@ -393,7 +393,7 @@ test('0.9.4：豆包工作按共享多端合并（设备并集、单个实例）
 	// WorkBuddy 手机端实例按「智能体项目」分组：手机云电脑
 	const phone = contentHtml(c, { ...ui, assistant: 'WorkBuddy@iPhone15P' });
 	assert.ok(phone.includes('<h1>iPhone15P · WorkBuddy</h1>'));
-	assert.ok(phone.includes('<div class="pd-dhead"><span>手机云电脑</span>'));
+	assert.ok(phone.includes('<button class="pd-gcaret open" data-action="gfold" data-fold="a:手机云电脑" aria-label="展开或收起">▸</button><span>手机云电脑</span>'));
 	assert.ok(phone.includes('乙') && !phone.includes('甲'));
 });
 

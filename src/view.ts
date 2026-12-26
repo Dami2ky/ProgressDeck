@@ -350,6 +350,15 @@ export class ProgressDeckView extends ItemView {
 				this.render(true);
 				break;
 			}
+			case 'gfold': {
+				// 组折叠（0.9.13）：主题域 / 智能体页的分组头 ▸，折叠记忆带页面前缀防跨页串
+				ev.stopPropagation();
+				const f = hit.dataset.fold;
+				if (!f) break;
+				this.ui.foldedGroups = this.ui.foldedGroups.includes(f) ? this.ui.foldedGroups.filter(x => x !== f) : [...this.ui.foldedGroups, f];
+				this.render(true);
+				break;
+			}
 			case 'makework':
 				if (path) void this.host.makeWorkFromChild(path, hit.dataset.parent ?? '');
 				break;

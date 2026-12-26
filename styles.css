@@ -133,6 +133,13 @@
 .pd-tcaret.open { transform: rotate(90deg); }
 .pd-tcaret.none { visibility: hidden; }
 .pd-tcaret:not(.none):hover { background: var(--pd-surface-3); color: var(--pd-text); }
+/* 组头折叠钮（0.9.13）：主题域 / 智能体分组的 ▸，视觉对齐树节点的 pd-tcaret */
+.pd-gcaret {
+	width: 18px; height: 18px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
+	color: var(--pd-faint); font-size: 10px; border-radius: 5px; transition: transform 0.12s;
+}
+.pd-gcaret.open { transform: rotate(90deg); }
+.pd-gcaret:hover { background: var(--pd-surface-3); color: var(--pd-text); }
 .pd-sidenote { margin: 16px 9px 0; font-size: 11px; line-height: 1.55; color: var(--pd-faint); }
 
 /* ---------- 页头 ---------- */

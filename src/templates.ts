@@ -60,6 +60,8 @@ export interface UiState {
 	work: string | null;
 	/** 聚焦树里收起的工作路径 */
 	collapsed: string[];
+	/** 收起的列表分组（0.9.13）：键带页面前缀 `d:<域路径>` / `a:<组名>` 防跨页同名；会话内记忆 */
+	foldedGroups: string[];
 	/** 顶部搜索：按标题筛选（空 = 不筛选；跨页保留） */
 	q: string;
 }
@@ -75,6 +77,7 @@ export const initialUi = (): UiState => ({
 	assistantCollapsed: false,
 	work: null,
 	collapsed: [],
+	foldedGroups: [],
 	q: '',
 });
 
@@ -355,10 +358,23 @@ function rowHtml(w: Work, c: Computed, opts: { showDomain?: boolean } = {}): str
 	);
 }
 
-function groupHtml(title: string, items: Work[], c: Computed, opts: { showDomain?: boolean; headClass?: string; sort?: 'name' | 'priority' } = {}): string {
+/**
+ * 分组块（0.9.13 加折叠）：opts.foldKey 非空时组头左侧渲染 ▸ 折叠钮（data-action=gfold），
+ * folded = 该组收起——组体（树）整段不渲染，组头保留显示计数。
+ * foldKey 带页面前缀（`d:` / `a:`）防跨页同名字组串记忆。
+ */
+function groupHtml(
+	title: string,
+	items: Work[],
+	c: Computed,
+	opts: { showDomain?: boolean; headClass?: string; sort?: 'name' | 'priority'; foldKey?: string; folded?: boolean } = {},
+): string {
+	const caret = opts.foldKey
+		? `<button class="pd-gcaret${opts.folded ? '' : ' open'}" data-action="gfold" data-fold="${escapeHtml(opts.foldKey)}" aria-label="展开或收起">▸</button>`
+		: '';
 	return (
-		`<div class="pd-group"><div class="pd-dhead${opts.headClass ?? ''}"><span>${escapeHtml(title)}</span><span class="pd-cnt">${items.length}</span></div>` +
-		treeHtml(items, opts.sort ?? 'name', w => rowHtml(w, c, opts)) +
+		`<div class="pd-group"><div class="pd-dhead${opts.headClass ?? ''}">${caret}<span>${escapeHtml(title)}</span><span class="pd-cnt">${items.length}</span></div>` +
+		(opts.folded ? '' : treeHtml(items, opts.sort ?? 'name', w => rowHtml(w, c, opts))) +
 		'</div>'
 	);
 }
@@ -479,7 +495,7 @@ function renderDomain(c: Computed, ui: UiState): string {
 	const isPlainTop = (k: string) => !!k && !k.includes('/') && !keys.some(o => o !== k && o.startsWith(k + '/'));
 	const groups = keys
 		.map(k => ({ key: k, items: source.filter(w => (w.domain ?? '').toLowerCase() === k) }))
-		.map(g => groupHtml(g.key || '未归域', g.items, c, { headClass: isPlainTop(g.key) ? ' pd-dhead-lg' : '', sort: ui.sort }))
+		.map(g => groupHtml(g.key || '未归域', g.items, c, { headClass: isPlainTop(g.key) ? ' pd-dhead-lg' : '', sort: ui.sort, foldKey: `d:${g.key || '未归域'}`, folded: ui.foldedGroups.includes(`d:${g.key || '未归域'}`) }))
 		.join('');
 	return (
 		'<div class="pd-page">' +
@@ -503,7 +519,7 @@ function renderAllAssistants(c: Computed, ui: UiState, feishu: FeishuSession[]):
 	const groups = insts
 		.map(i => ({ i, items: list.filter(w => workInstances(w, feishu, shared).includes(i.key)) }))
 		.filter(g => g.items.length)
-		.map(g => groupHtml(instanceHead(g.i), g.items, c, { showDomain: true, sort: ui.sort }))
+		.map(g => groupHtml(instanceHead(g.i), g.items, c, { showDomain: true, sort: ui.sort, foldKey: `a:${instanceHead(g.i)}`, folded: ui.foldedGroups.includes(`a:${instanceHead(g.i)}`) }))
 		.join('');
 	return (
 		'<div class="pd-page">' +
@@ -541,7 +557,7 @@ function renderAssistant(c: Computed, ui: UiState, selected: string | null): str
 		const ib = PROJECT_ORDER.indexOf(b);
 		return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || byNameZh(a, b);
 	});
-	const groups = projectKeys.map(p => groupHtml(p, byProj.get(p)!, c, { showDomain: true, sort: ui.sort })).join('');
+	const groups = projectKeys.map(p => groupHtml(p, byProj.get(p)!, c, { showDomain: true, sort: ui.sort, foldKey: `a:${p}`, folded: ui.foldedGroups.includes(`a:${p}`) })).join('');
 	return (
 		'<div class="pd-page">' +
 		`<div class="pd-phead"><div><h1>${escapeHtml(instanceHead(inst))}</h1>` +
