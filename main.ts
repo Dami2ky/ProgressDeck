@@ -212,7 +212,40 @@ export default class ProgressDeckPlugin extends Plugin {
 			}
 		});
 		if (patch.domain !== undefined && before && (before.domain ?? null) !== (patch.domain ?? null)) {
-			this.domainUndoNotice(path, before.domain ?? null, patch.domain ?? null);
+			// 0.9.16:子工作域随父（0.7.3「子工作域与父一致」口径的落地）——递归收集子工作
+			// （只认有 status 的子工作，非工作子文档不动；visited 防环），逐篇写同一值。
+			const newDomain = patch.domain ?? null;
+			const works = this.snapshot?.works ?? [];
+			const byParent = new Map<string, typeof works>();
+			for (const w of works) {
+				if (!w.parentPath) continue;
+				const k = w.parentPath.toLowerCase();
+				const arr = byParent.get(k);
+				if (arr) arr.push(w);
+				else byParent.set(k, [w]);
+			}
+			const descendants: { path: string; oldDomain: string | null }[] = [];
+			const stack = [path.toLowerCase()];
+			const seen = new Set<string>([path.toLowerCase()]);
+			while (stack.length) {
+				const cur = stack.pop()!;
+				for (const w of byParent.get(cur) ?? []) {
+					const k = w.path.toLowerCase();
+					if (seen.has(k)) continue;
+					seen.add(k);
+					stack.push(k);
+					if ((w.domain ?? null) !== newDomain) descendants.push({ path: w.path, oldDomain: w.domain ?? null });
+				}
+			}
+			for (const m of descendants) {
+				const f = this.app.vault.getAbstractFileByPath(m.path);
+				if (!(f instanceof TFile)) continue;
+				await this.app.fileManager.processFrontMatter(f, fm => {
+					if (newDomain) fm.domain = newDomain;
+					else delete fm.domain;
+				});
+			}
+			this.domainUndoNotice(path, before.domain ?? null, newDomain, descendants);
 		}
 	}
 
@@ -313,15 +346,33 @@ export default class ProgressDeckPlugin extends Plugin {
 	}
 
 	/** 拖拽归域后的提示，几秒内可撤销（Obsidian 的 Ctrl+Z 不覆盖插件写文件）。 */
-	private domainUndoNotice(path: string, oldDomain: string | null, newDomain: string | null): void {
+	private domainUndoNotice(
+		path: string,
+		oldDomain: string | null,
+		newDomain: string | null,
+		descendants: { path: string; oldDomain: string | null }[] = [],
+	): void {
 		const label = (d: string | null) => d ?? '未归域';
 		const frag = document.createDocumentFragment();
-		frag.appendChild(document.createTextNode(`已从「${label(oldDomain)}」移到「${label(newDomain)}」　`));
+		const scope = descendants.length ? `及 ${descendants.length} 篇子工作` : '';
+		frag.appendChild(document.createTextNode(`已把「${label(oldDomain)}」移到「${label(newDomain)}」${scope}　`));
 		const btn = frag.appendChild(document.createElement('button'));
 		btn.textContent = '撤销';
 		btn.addEventListener('click', () => {
 			notice.hide();
-			void this.patchWork(path, { domain: oldDomain });
+			// 整组恢复：直接按各篇旧值写回，不走 patchWork——否则撤父又会触发子联动把子改错
+			void (async () => {
+				const undoList = [{ path, oldDomain }, ...descendants];
+				for (const m of undoList) {
+					const f = this.app.vault.getAbstractFileByPath(m.path);
+					if (!(f instanceof TFile)) continue;
+					await this.app.fileManager.processFrontMatter(f, fm => {
+						if (m.oldDomain) fm.domain = m.oldDomain;
+						else delete fm.domain;
+					});
+				}
+				this.scheduleRefresh(0);
+			})();
 		});
 		const notice = new Notice(frag, 8000);
 	}
