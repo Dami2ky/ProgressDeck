@@ -241,6 +241,35 @@ test('详情页：撤掉「存档」卡，任务清单 / 关联会话 / 相关�
 	assert.ok(html.includes('min="2000-01-01"') && html.includes('max="2100-12-31"'));
 });
 
+test('分工说明置顶块：总览行的说明渲染为卡顶独立块，行下不重复；无总览行 / 无说明时不出块（0.9.20）', () => {
+	const w = mk('docs/a.md');
+	const rows = [
+		fs({ assistant: 'WorkBuddy', anchorPath: 'docs/a.md', goal: '主下载通道' }),
+		fs({ assistant: '', anchorPath: 'docs/a.md', name: 'docs/a.md · 会话分工', goal: '三通会话：主下载 / 对账 / 收尾' }),
+	];
+	const c = comp([w], rows, 'ready');
+	const html = contentHtml(c, { ...initialUi(), tab: 'focus', work: w.path });
+	// 置顶块渲染说明原文，且位于会话行列表之前
+	assert.ok(html.includes('<div class="pd-overview">三通会话：主下载 / 对账 / 收尾</div>'));
+	const blockIdx = html.indexOf('class="pd-overview"');
+	const rowIdx = html.indexOf('class="pd-sess"');
+	assert.ok(blockIdx > -1 && rowIdx > -1 && blockIdx < rowIdx);
+	// 总览行保留作标识（0.9.17 置顶排序不变），但行下不再重复同一段说明
+	assert.ok(html.includes('docs/a.md · 会话分工'));
+	assert.equal(html.split('三通会话：主下载 / 对账 / 收尾').length - 1, 1);
+	// 普通会话行的 goal 照旧显示行下小字
+	assert.ok(html.includes('<div class="pd-sess-goal">主下载通道</div>'));
+	// 无总览行：不出置顶块，普通行不受影响
+	const html2 = contentHtml(comp([w], [rows[0]], 'ready'), { ...initialUi(), tab: 'focus', work: w.path });
+	assert.ok(!html2.includes('pd-overview'));
+	assert.ok(html2.includes('<div class="pd-sess-goal">主下载通道</div>'));
+	// 总览行无说明（管的口为空）：行保留、不出块
+	const noGoal = fs({ assistant: '', anchorPath: 'docs/a.md', name: 'docs/a.md · 会话分工', goal: '' });
+	const html3 = contentHtml(comp([w], [noGoal], 'ready'), { ...initialUi(), tab: 'focus', work: w.path });
+	assert.ok(html3.includes('docs/a.md · 会话分工'));
+	assert.ok(!html3.includes('pd-overview'));
+});
+
 
 /* ---------- 0.9.2 ---------- */
 

@@ -639,18 +639,24 @@ function detailHtml(w: Work, c: Computed): string {
 	const sessions = mergeSessions(guard, rows, sharedOf(c));
 	// 分工总览行置顶（0.9.17，Damien 定）：名称带「 · 会话分工」的排最前，其余保持台账读入序
 	sessions.sort((a, b) => Number(b.title.includes(OVERVIEW_SUFFIX)) - Number(a.title.includes(OVERVIEW_SUFFIX)));
-	const sessionsHtml = sessions.length
-		? sessions
-				.map(
-					s =>
-						'<div class="pd-sess">' +
-						`<span class="pd-dot ${/活跃/.test(s.badge) ? 'live' : 'off'}"></span>` +
-						`<span class="pd-sname">${escapeHtml(s.title)}</span>` +
-						`<span class="pd-sess-meta">${s.badge ? `<span class="pd-asst">${escapeHtml(s.badge)}</span>` : ''}</span></div>` +
-						(s.goal ? `<div class="pd-sess-goal">${escapeHtml(s.goal)}</div>` : ''),
-				)
-				.join('')
-		: `<div class="pd-small-empty">${escapeHtml(ledgerSessionsNote(c.ledgerState ?? 'ready'))}</div>`;
+	// 分工说明置顶块（0.9.20，路线 A）：总览行的说明（台账「管的口」列）从行下小字抽为卡顶独立块，
+	// 总览行本身保留在首位作标识，行下不再重复同一段说明
+	const overview = sessions.find(s => s.title.includes(OVERVIEW_SUFFIX));
+	const overviewBlock = overview?.goal ? `<div class="pd-overview">${escapeHtml(overview.goal)}</div>` : '';
+	const sessionsHtml =
+		overviewBlock +
+		(sessions.length
+			? sessions
+					.map(
+						s =>
+							'<div class="pd-sess">' +
+							`<span class="pd-dot ${/活跃/.test(s.badge) ? 'live' : 'off'}"></span>` +
+							`<span class="pd-sname">${escapeHtml(s.title)}</span>` +
+							`<span class="pd-sess-meta">${s.badge ? `<span class="pd-asst">${escapeHtml(s.badge)}</span>` : ''}</span></div>` +
+							(s.goal && s !== overview ? `<div class="pd-sess-goal">${escapeHtml(s.goal)}</div>` : ''),
+					)
+					.join('')
+			: `<div class="pd-small-empty">${escapeHtml(ledgerSessionsNote(c.ledgerState ?? 'ready'))}</div>`);
 	const kids = w.children.length
 		? w.children
 				.map(ch => {
