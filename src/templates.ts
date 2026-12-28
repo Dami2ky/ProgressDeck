@@ -636,7 +636,7 @@ function detailHtml(w: Work, c: Computed): string {
 			: '<div class="pd-small-empty">暂无任务清单（正文用 - [ ] 添加）</div>';
 	const guard = (c.sessions ?? []).filter(s => s.anchors.some(a => sessionReach(a, w)));
 	const rows = (feishu ?? []).filter(s => sessionReach(s.anchorPath, w));
-	const sessions = mergeSessions(guard, rows);
+	const sessions = mergeSessions(guard, rows, sharedOf(c));
 	// 分工总览行置顶（0.9.17，Damien 定）：名称带「 · 会话分工」的排最前，其余保持台账读入序
 	sessions.sort((a, b) => Number(b.title.includes(OVERVIEW_SUFFIX)) - Number(a.title.includes(OVERVIEW_SUFFIX)));
 	const sessionsHtml = sessions.length

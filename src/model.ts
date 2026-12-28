@@ -697,7 +697,20 @@ export interface SessionRow {
  *   goal-guard 数据仅用于给台账行配目标与判定。
  * 入参都是已按锚定文档过滤到这项工作的两路会话。
  */
-export function mergeSessions(guard: GuardSession[], feishu: FeishuSession[]): SessionRow[] {
+/**
+ * 会话行徽标的设备段（0.9.19，Damien 定）：共享多端助手按「运行环境」语义归一——
+ * 豆包工作（自由切换云电脑/本地）设备无意义 → 整段去掉；
+ * 其余共享助手（WorkBuddy）iPhone15P（手机只是云端入口）→「云端」，MBP14 → 本地；
+ * 非共享助手原样（Hermes 等的设备即环境）。
+ */
+export function sessionBadgeDevice(device: string, assistant: string, shared: readonly string[]): string {
+	if (!device) return '';
+	if (!isSharedAssistant(assistant, shared)) return device;
+	if (assistant === '豆包工作') return '';
+	return rowDevices(device).map(d => (d === 'iPhone15P' ? '云端' : d)).join(' / ');
+}
+
+export function mergeSessions(guard: GuardSession[], feishu: FeishuSession[], shared?: readonly string[]): SessionRow[] {
 	const bySid = new Map<string, GuardSession>();
 	for (const g of guard) {
 		const k = normSessionId(g.sid);
@@ -705,7 +718,7 @@ export function mergeSessions(guard: GuardSession[], feishu: FeishuSession[]): S
 	}
 	return feishu.map(fs => {
 		const g = bySid.get(normSessionId(fs.sessionId));
-		const badge = [fs.device, fs.assistant, fs.status].filter(Boolean).join(' · ');
+		const badge = [shared ? sessionBadgeDevice(fs.device, fs.assistant, shared) : fs.device, fs.assistant, fs.status].filter(Boolean).join(' · ');
 		return {
 			title: fs.name,
 			badge,

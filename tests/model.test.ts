@@ -23,6 +23,7 @@ import {
 	pickActiveFeishu,
 	runChecks,
 	silentDays,
+	sessionBadgeDevice,
 	workAssistantMeta,
 	workInstances,
 	workSessionNames,
@@ -626,4 +627,11 @@ test('workSessionNames：分工总览行不进徽标（0.9.17），真会话照�
 		feishuOf({ name: '家庭资料库搭建与结构 · 会话分工', anchorPath: '父.md', assistant: '' }), // 总览行:排除
 	];
 	assert.deepEqual(workSessionNames(w, rows), ['家庭资料']);
+});
+
+test('sessionBadgeDevice：豆包工作去设备、WorkBuddy 手机端归并为云端、非共享原样（0.9.19）', () => {
+	assert.equal(sessionBadgeDevice('MBP14/iPhone15P', '豆包工作', ['豆包工作', 'WorkBuddy']), '');
+	assert.equal(sessionBadgeDevice('iPhone15P', 'WorkBuddy', ['豆包工作', 'WorkBuddy']), '云端');
+	assert.equal(sessionBadgeDevice('MBP14/iPhone15P', 'WorkBuddy', ['豆包工作', 'WorkBuddy']), 'MBP14 / 云端');
+	assert.equal(sessionBadgeDevice('MBP14/iPhone15P', 'ZCode', ['豆包工作', 'WorkBuddy']), 'MBP14/iPhone15P'); // 非共享原样
 });
