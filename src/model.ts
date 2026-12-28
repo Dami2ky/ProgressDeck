@@ -599,10 +599,18 @@ export const NO_ASSISTANT = '__pdnone__';
  * （锚在本工作、父工作或子文档的会话都算），与智能体归属的严格自锚口径（assistantRowsFor）有意不同。
  * 行内会话徽标与「按会话名搜索」共用这个口径；同名多行去重。
  */
+export const OVERVIEW_SUFFIX = ' · 会话分工';
+
+/**
+ * 一项工作关联的台账会话对话名（0.9.7）：与详情页「关联会话」卡同口径——sessionReach 沿层继承
+ * （锚在本工作、父工作或子文档的会话都算），与智能体归属的严格自锚口径（assistantRowsFor）有意不同。
+ * 行内会话徽标与「按会话名搜索」共用这个口径；同名多行去重。
+ * 分工总览行（0.9.17：「 · 会话分工」后缀，Damien 定）不进徽标——徽标显示具体会话，说明只在关联会话卡。
+ */
 export function workSessionNames(w: Work, feishu: readonly FeishuSession[]): string[] {
 	const out: string[] = [];
 	for (const s of feishu) {
-		if (s.name && sessionReach(s.anchorPath, w) && !out.includes(s.name)) out.push(s.name);
+		if (s.name && !s.name.includes(OVERVIEW_SUFFIX) && sessionReach(s.anchorPath, w) && !out.includes(s.name)) out.push(s.name);
 	}
 	return out;
 }

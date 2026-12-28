@@ -618,3 +618,12 @@ test('matchesQuery：标题或会话名任一命中；空串不过滤（0.9.7）
 	const other = work({ path: '别的.md' });
 	assert.equal(matchesQuery(other, 'dchome', rows), false);
 });
+
+test('workSessionNames：分工总览行不进徽标（0.9.17），真会话照常', () => {
+	const w = work({ path: '父.md' });
+	const rows = [
+		feishuOf({ name: '家庭资料', anchorPath: '父.md', assistant: 'WorkBuddy' }),
+		feishuOf({ name: '家庭资料库搭建与结构 · 会话分工', anchorPath: '父.md', assistant: '' }), // 总览行:排除
+	];
+	assert.deepEqual(workSessionNames(w, rows), ['家庭资料']);
+});
