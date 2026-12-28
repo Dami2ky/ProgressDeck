@@ -385,7 +385,9 @@ test('0.9.4：豆包工作按共享多端合并（设备并集、单个实例）
 		['WorkBuddy@MBP14', 'WorkBuddy@iPhone15P'],
 	);
 	const ui: UiState = { ...initialUi(), tab: 'assistant', assistant: '豆包工作' };
-	assert.ok(contentHtml(c, ui).includes('<h1>MBP14 / iPhone15P · 豆包工作</h1>'));
+	// 0.9.18：共享实例页头去设备串（豆包工作自由切换环境，设备并集不再显示）
+	assert.ok(contentHtml(c, ui).includes('<h1>豆包工作</h1>'));
+	assert.ok(!contentHtml(c, ui).includes('iPhone15P / MBP14'));
 	// 豆包工作左栏不带设备标（单实例）；WorkBuddy 有两个实例 → 带设备标
 	const side = sideHtml(c, ui);
 	assert.ok(side.includes('data-assistant="豆包工作"') && side.includes('>豆包工作</span><span class="pd-cnt">'));

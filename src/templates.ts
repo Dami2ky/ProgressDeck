@@ -260,8 +260,13 @@ export function sideRailLabel(ui: UiState): string {
 /** 0.9.4：当前计算用的共享多端助手名单（设置项经 ComputeOptions 透传）。 */
 const sharedOf = (c: Computed): readonly string[] => c.opts.sharedAssistants ?? DEFAULT_SHARED_ASSISTANTS;
 
-/** 0.9.4：智能体实例的页头 / 分组头文字 = `设备 · 助手`。 */
-const instanceHead = (i: AgentInstance): string => `${i.device} · ${i.assistant}`;
+/**
+ * 智能体实例的页头 / 分组头文字：非共享实例 = `设备 · 助手`（Hermes MBP14 / ECS 需要设备区分）；
+ * 共享多端实例（0.9.18，Damien 定）= 纯助手名——豆包工作可自由切换环境、WorkBuddy 建立时定死，
+ * 合并为一个实例后设备并集（iPhone15P / MBP14）混入了访问入口与运行环境两个概念，去掉；
+ * 云端 / 本地差异由「智能体项目」分组承担（手机云端会话的项目值 = 手机云电脑）。
+ */
+const instanceHead = (i: AgentInstance): string => (i.shared ? i.assistant : `${i.device} · ${i.assistant}`);
 
 /** 0.9.4：同一助手出现多个实例（如 MBP14 / ECS 的 Hermes）时，左栏才标设备以区分。 */
 function multiInstanceAssistants(list: readonly AgentInstance[]): Set<string> {
