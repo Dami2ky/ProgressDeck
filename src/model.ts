@@ -861,6 +861,23 @@ export function workAssistantMeta(
 	return { project, device: devices.length ? devices.join(' / ') : DEFAULT_DEVICE };
 }
 
+/**
+ * 拖拽改「智能体项目」时可写回的台账行（0.9.23）：
+ * 与该实例页同口径——严格自锚（assistantRowsFor）+ 实例键命中；
+ * 再排除分工总览行（「 · 会话分工」，登记约定智能体项目列留空）与没有 recordId 的行（无处可写）。
+ * 返回行带改前 project 值，供撤销按原值恢复。
+ */
+export function projectWritableRows(
+	w: Work,
+	instanceKey: string,
+	feishu: readonly FeishuSession[],
+	shared: readonly string[] = DEFAULT_SHARED_ASSISTANTS,
+): FeishuSession[] {
+	return assistantRowsFor(w, feishu).filter(
+		s => sessionInstances(s, shared).includes(instanceKey) && !s.name.includes(OVERVIEW_SUFFIX) && !!s.recordId,
+	);
+}
+
 /** 智能体实例（0.9.4）：页面上一个可选的「智能体」= 助手 × 设备；共享多端助手合并为一个实例。 */
 export interface AgentInstance {
 	/** 选择 / 比较用的键：共享型 = 助手名（如 `豆包工作`）；独立型 = `助手@设备`（如 `Hermes@ECS`） */

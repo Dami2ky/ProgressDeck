@@ -4,6 +4,7 @@
  * 只负责界面状态和事件；所有数字由 model 派生，所有 HTML 由 templates 生成。
  */
 import { App, ItemView, Menu, Modal, Notice, TFile, WorkspaceLeaf } from 'obsidian';
+import { ProjectWriteResult } from './feishuReader';
 import {
 	agentInstances,
 	Computed,
@@ -12,12 +13,14 @@ import {
 	formatDate,
 	parseReviewInput,
 	PriorityName,
+	projectWritableRows,
 	REVIEW_YEAR_MAX,
 	REVIEW_YEAR_MIN,
 	runChecks,
 	Settings,
 	Snapshot,
 	StatusName,
+	workAssistantMeta,
 } from './model';
 import { ALL_ASSISTANTS, initialUi, retireViewState, UiState } from './templates';
 import * as T from './templates';
@@ -44,6 +47,8 @@ export interface ViewHost {
 	createChildWork(parentPath: string, title: string): Promise<void>;
 	makeWorkFromChild(childPath: string, parentPath: string): Promise<void>;
 	toggleChecklist(path: string, index: number): Promise<void>;
+	/** 拖拽改「智能体项目」写回台账（0.9.23）：逐条 +record-upsert，成功条目同步进缓存；返回逐条成败供提示与撤销。 */
+	writeLedgerProject(updates: readonly { recordId: string; value: string }[]): Promise<ProjectWriteResult[]>;
 	refreshNow(): Promise<void>;
 }
 
@@ -456,7 +461,7 @@ export class ProgressDeckView extends ItemView {
 		}
 	};
 
-	/* ---------- 域树拖放归域（沿用 0.7 交互） ---------- */
+	/* ---------- 拖放：域树归域（0.7）+ 智能体页拖入项目组写台账（0.9.23） ---------- */
 
 	private onDragStart = (ev: DragEvent): void => {
 		const hit = (ev.target as HTMLElement | null)?.closest<HTMLElement>('[draggable][data-path]');
@@ -465,37 +470,114 @@ export class ProgressDeckView extends ItemView {
 		ev.dataTransfer.effectAllowed = 'move';
 	};
 
-	private onDragOver = (ev: DragEvent): void => {
-		const node = (ev.target as HTMLElement | null)?.closest<HTMLElement>('.pd-tnode[data-action="node"]');
-		if (!node || node.dataset.path === 'ALL' || !ev.dataTransfer?.types.includes('text/pd-path')) return;
-		ev.preventDefault();
-		ev.dataTransfer.dropEffect = 'move';
-		if (this.dropHover !== node) {
+	private setDropHover(el: HTMLElement): void {
+		if (this.dropHover !== el) {
 			this.dropHover?.removeClass('pd-drop-hover');
-			node.addClass('pd-drop-hover');
-			this.dropHover = node;
+			el.addClass('pd-drop-hover');
+			this.dropHover = el;
+		}
+	}
+
+	private onDragOver = (ev: DragEvent): void => {
+		if (!ev.dataTransfer?.types.includes('text/pd-path')) return;
+		const node = (ev.target as HTMLElement | null)?.closest<HTMLElement>('.pd-tnode[data-action="node"]');
+		if (node && node.dataset.path !== 'ALL') {
+			ev.preventDefault();
+			ev.dataTransfer.dropEffect = 'move';
+			this.setDropHover(node);
+			return;
+		}
+		// 智能体页「智能体项目」组容器（0.9.23）：整组是落点（含组内行），拖入即写台账
+		const grp = (ev.target as HTMLElement | null)?.closest<HTMLElement>('.pd-group[data-project]');
+		if (grp) {
+			ev.preventDefault();
+			ev.dataTransfer.dropEffect = 'move';
+			this.setDropHover(grp);
 		}
 	};
 
 	private onDragLeave = (ev: DragEvent): void => {
-		const node = (ev.target as HTMLElement | null)?.closest<HTMLElement>('.pd-tnode[data-action="node"]');
-		if (node?.hasClass('pd-drop-hover') && !node.contains(ev.relatedTarget as Node)) {
-			node.removeClass('pd-drop-hover');
-			if (this.dropHover === node) this.dropHover = null;
+		const el = (ev.target as HTMLElement | null)?.closest<HTMLElement>('.pd-tnode[data-action="node"], .pd-group[data-project]');
+		if (el?.hasClass('pd-drop-hover') && !el.contains(ev.relatedTarget as Node)) {
+			el.removeClass('pd-drop-hover');
+			if (this.dropHover === el) this.dropHover = null;
 		}
 	};
 
 	private onDrop = (ev: DragEvent): void => {
-		const node = (ev.target as HTMLElement | null)?.closest<HTMLElement>('.pd-tnode[data-action="node"]');
-		if (!node) return;
+		const el = (ev.target as HTMLElement | null)?.closest<HTMLElement>('.pd-tnode[data-action="node"], .pd-group[data-project]');
+		if (!el) return;
 		ev.preventDefault();
-		node.removeClass('pd-drop-hover');
+		el.removeClass('pd-drop-hover');
 		this.dropHover = null;
 		const path = ev.dataTransfer?.getData('text/pd-path');
-		const target = node.dataset.path ?? '';
-		if (!path || target === 'ALL') return;
+		if (!path) return;
+		if (el.dataset.project !== undefined) {
+			void this.dropToProject(path, el.dataset.project);
+			return;
+		}
+		const target = el.dataset.path ?? '';
+		if (target === 'ALL') return;
 		void this.host.patchWork(path, { domain: target === '__unfiled__' ? null : target });
 	};
+
+	/**
+	 * 拖入「智能体项目」组（0.9.23，PD 首个台账写通道）：收集该工作在当前实例下的自锚台账行
+	 * （跳过分工总览行与无记录 id 的行），逐行 +record-upsert 写「智能体项目」；空串 = 清空（「未登记」组）。
+	 * 同组拖放无事发生；成功行 host 已就地写进缓存，这里只管重画与可撤销 Notice。
+	 */
+	private async dropToProject(path: string, target: string): Promise<void> {
+		const g = this.global;
+		const w = g?.works.find(x => x.path === path);
+		if (!w) return;
+		const snap = this.host.snapshot;
+		const feishu = snap?.feishuSessions ?? [];
+		if (!feishu.length) {
+			new Notice('ProgressDeck：台账没有会话数据（未配置或读取失败），无法改智能体项目', 6000);
+			return;
+		}
+		// 项目组只在单实例页渲染（「全部智能体」页没有 data-project），inst 理论上必在
+		const inst = this.ui.assistant;
+		if (!inst || inst === ALL_ASSISTANTS) return;
+		const shared = this.host.settings.sharedAssistants ?? DEFAULT_SHARED_ASSISTANTS;
+		const rows = projectWritableRows(w, inst, feishu, shared);
+		if (!rows.length) {
+			// 区分两种无处可写：压根没登记台账行 / 行还没带回记录 id（旧缓存）
+			const anchored = feishu.some(s => (s.anchorPath ?? '').toLowerCase() === w.path.toLowerCase());
+			new Notice(anchored ? `ProgressDeck：「${w.title}」的台账行缺少记录 id，点顶栏「刷新」后重试` : `ProgressDeck：「${w.title}」没有登记台账行，无处可写`, 6000);
+			return;
+		}
+		const current = workAssistantMeta(w, inst, feishu, shared).project ?? '';
+		if (target === current) return;
+		const label = target || '未登记';
+		const results = await this.host.writeLedgerProject(rows.map(r => ({ recordId: r.recordId!, value: target })));
+		this.render(); // 成功行已就地进缓存，重画即反映新分组（不改 builtAt 也不影响：引用同一批对象）
+		const okN = results.filter(r => r.ok).length;
+		const failN = results.length - okN;
+		if (!okN) {
+			new Notice(`ProgressDeck：写台账失败（${failN} 行）——${results.find(r => !r.ok)?.error ?? '未知错误'}`.slice(0, 200), 10000);
+			return;
+		}
+		// 撤销快照 = 各行改前值（原本无项目则写空），8 秒内有效——沿用 domainUndoNotice 的整组恢复口径
+		const undoUpdates = rows.map(r => ({ recordId: r.recordId!, value: r.project ?? '' }));
+		const frag = document.createDocumentFragment();
+		frag.appendChild(
+			document.createTextNode(
+				failN ? `${okN} 行已写入、${failN} 行失败：「${w.title}」→ ${label}　` : `已把「${w.title}」移到「${label}」（${okN} 行台账）　`,
+			),
+		);
+		const btn = frag.appendChild(document.createElement('button'));
+		btn.textContent = '撤销';
+		btn.addEventListener('click', () => {
+			notice.hide();
+			void this.host.writeLedgerProject(undoUpdates).then(rs => {
+				this.render();
+				const bad = rs.filter(r => !r.ok).length;
+				new Notice(bad ? `ProgressDeck：撤销「${w.title}」时 ${bad} 行失败，可在飞书核对` : `ProgressDeck：已撤销「${w.title}」的项目改动`, 3000);
+			});
+		});
+		const notice = new Notice(frag, 8000);
+	}
 
 	/** 域节点右键：重命名 / 新建子域。 */
 	private onContextMenu = (ev: MouseEvent): void => {

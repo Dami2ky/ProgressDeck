@@ -371,18 +371,21 @@ function rowHtml(w: Work, c: Computed, opts: { showDomain?: boolean } = {}): str
  * 分组块（0.9.13 加折叠）：opts.foldKey 非空时组头左侧渲染 ▸ 折叠钮（data-action=gfold），
  * folded = 该组收起——组体（树）整段不渲染，组头保留显示计数。
  * foldKey 带页面前缀（`d:` / `a:`）防跨页同名字组串记忆。
+ * opts.projectKey 非 undefined 时组容器带 data-project（0.9.23 智能体页：整组是拖拽落点，
+ * 拖入即写台账「智能体项目」；「未登记」组传空串 = 清空语义），仅智能体单实例页使用。
  */
 function groupHtml(
 	title: string,
 	items: Work[],
 	c: Computed,
-	opts: { showDomain?: boolean; headClass?: string; sort?: 'name' | 'priority'; foldKey?: string; folded?: boolean } = {},
+	opts: { showDomain?: boolean; headClass?: string; sort?: 'name' | 'priority'; foldKey?: string; folded?: boolean; projectKey?: string } = {},
 ): string {
 	const caret = opts.foldKey
 		? `<button class="pd-gcaret${opts.folded ? '' : ' open'}" data-action="gfold" data-fold="${escapeHtml(opts.foldKey)}" aria-label="展开或收起">▸</button>`
 		: '';
+	const drop = opts.projectKey !== undefined ? ` data-project="${escapeHtml(opts.projectKey)}"` : '';
 	return (
-		`<div class="pd-group"><div class="pd-dhead${opts.headClass ?? ''}">${caret}<span>${escapeHtml(title)}</span><span class="pd-cnt">${items.length}</span></div>` +
+		`<div class="pd-group"${drop}><div class="pd-dhead${opts.headClass ?? ''}">${caret}<span>${escapeHtml(title)}</span><span class="pd-cnt">${items.length}</span></div>` +
 		(opts.folded ? '' : treeHtml(items, opts.sort ?? 'name', w => rowHtml(w, c, opts))) +
 		'</div>'
 	);
@@ -566,7 +569,10 @@ function renderAssistant(c: Computed, ui: UiState, selected: string | null): str
 		const ib = PROJECT_ORDER.indexOf(b);
 		return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || byNameZh(a, b);
 	});
-	const groups = projectKeys.map(p => groupHtml(p, byProj.get(p)!, c, { showDomain: true, sort: ui.sort, foldKey: `a:${p}`, folded: ui.foldedGroups.includes(`a:${p}`) })).join('');
+	// 「未登记」组的 data-project 是空串 = 拖入即清空台账「智能体项目」（SKILL.md 口径：没有归属就留空）
+	const groups = projectKeys
+		.map(p => groupHtml(p, byProj.get(p)!, c, { showDomain: true, sort: ui.sort, foldKey: `a:${p}`, folded: ui.foldedGroups.includes(`a:${p}`), projectKey: p === '未登记' ? '' : p }))
+		.join('');
 	return (
 		'<div class="pd-page">' +
 		`<div class="pd-phead"><div><h1>${escapeHtml(instanceHead(inst))}</h1>` +

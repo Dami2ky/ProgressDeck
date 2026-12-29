@@ -21,6 +21,7 @@ import {
 	byPriorityThenTitle,
 	pctShares,
 	pickActiveFeishu,
+	projectWritableRows,
 	runChecks,
 	silentDays,
 	sessionBadgeDevice,
@@ -539,6 +540,27 @@ test('workAssistantMeta（0.9.4 严格自锚）：分组/设备只取锚在本�
 	assert.deepEqual(workAssistantMeta(w, 'WorkBuddy@MBP14', rows), { project: '个人助理', device: 'MBP14' });
 	// 非共享助手的实例键含设备：键不对 → 取不到元数据
 	assert.deepEqual(workAssistantMeta(w, 'Claudian', rows), { project: null, device: 'MBP14' });
+});
+
+test('projectWritableRows（0.9.23 拖拽改项目）：实例内自锚行全集，排除分工总览行与无记录 id 的行', () => {
+	const w = work({ path: '父.md' });
+	const base = { status: '活跃', goal: '', anchorPath: '父.md' as const };
+	const rows: FeishuSession[] = [
+		{ ...base, name: '会话甲', assistant: 'ZCode', sessionId: 's1', device: 'MBP14', project: '个人助理', recordId: 'rec1' },
+		{ ...base, name: '会话乙', assistant: 'ZCode', sessionId: 's2', device: 'MBP14', project: '', recordId: 'rec2' },
+		{ ...base, name: '父.md · 会话分工', assistant: 'ZCode', sessionId: '', device: '', recordId: 'rec3' }, // 分工行：项目列留空约定，不写
+		{ ...base, name: '无记录id行', assistant: 'ZCode', sessionId: 's4', device: 'MBP14', recordId: undefined }, // 旧缓存 / 解析缺 id：无处可写
+		{ ...base, name: '别实例的行', assistant: 'Hermes', sessionId: 's5', device: 'ECS', project: '资料整理', recordId: 'rec5' }, // 实例键不命中
+		{ ...base, name: '子锚行', assistant: 'ZCode', sessionId: 's6', device: 'MBP14', recordId: 'rec6', anchorPath: '子.md' }, // 非自锚
+	];
+	const out = projectWritableRows(w, 'ZCode@MBP14', rows);
+	// 只剩会话甲、会话乙（乙的 project 为空也参与——拖入项目组正是给它赋值）
+	assert.deepEqual(out.map(s => s.recordId), ['rec1', 'rec2']);
+	// 共享助手（豆包工作）：实例键 = 助手名
+	const sharedRow: FeishuSession = { ...base, name: '豆包行', assistant: '豆包工作', sessionId: 's7', device: 'MBP14', recordId: 'rec7' };
+	assert.deepEqual(projectWritableRows(w, '豆包工作', [sharedRow], ['豆包工作']).map(s => s.recordId), ['rec7']);
+	// 无命中 → 空数组（调用方据此提示「没有登记台账行」）
+	assert.deepEqual(projectWritableRows(w, 'Nobody@X', rows), []);
 });
 
 test('agentInstances（0.9.4）：共享型助手按助手合并，其余助手按「助手 × 设备」拆实例', () => {

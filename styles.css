@@ -235,6 +235,8 @@
 
 /* 分组 */
 .pd-group { margin-bottom: 20px; }
+/* 拖入「智能体项目」组的落点高亮（0.9.23）：整组虚线框出，与域树节点同款视觉 */
+.pd-group.pd-drop-hover { outline: 1px dashed var(--pd-accent); outline-offset: 4px; border-radius: 4px; }
 .pd-dhead { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--pd-muted); letter-spacing: 0.02em; padding: 0 2px 7px; }
 .pd-dhead .pd-cnt { font-weight: 500; color: var(--pd-faint); }
 .pd-dhead::after { content: ''; flex: 1; height: 1px; background: var(--pd-border); }

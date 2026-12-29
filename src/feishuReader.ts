@@ -30,6 +30,8 @@ export interface FeishuSession {
 	device: string;
 	/** 智能体项目（0.9.0 智能体页分组键；未填不赋值，保持旧对象形状兼容） */
 	project?: string;
+	/** 飞书记录 id（0.9.23 拖拽改项目写回用；来自 +record-list 的 data.record_id_list，与行按索引对位） */
+	recordId?: string;
 }
 
 type ChildProcess = typeof import('child_process');
@@ -96,7 +98,7 @@ export function parseRecordList(jsonText: string, currentVault?: string): Record
 	let j: {
 		ok?: unknown;
 		identity?: unknown;
-		data?: { data?: unknown; fields?: unknown };
+		data?: { data?: unknown; fields?: unknown; record_id_list?: unknown };
 	};
 	try {
 		j = JSON.parse(jsonText);
@@ -105,6 +107,7 @@ export function parseRecordList(jsonText: string, currentVault?: string): Record
 	}
 	const identity = typeof j.identity === 'string' ? j.identity : '';
 	const rows = Array.isArray(j.data?.data) ? (j.data?.data as unknown[]) : [];
+	const rids = Array.isArray(j.data?.record_id_list) ? (j.data?.record_id_list as unknown[]) : [];
 	const names = Array.isArray(j.data?.fields) ? (j.data.fields as unknown[]).map(x => (typeof x === 'string' ? x : '')) : [];
 	const col = (...cands: string[]): number => names.findIndex(n => cands.includes(n));
 	const iName = names.length ? col('对话名称') : 0;
@@ -124,7 +127,9 @@ export function parseRecordList(jsonText: string, currentVault?: string): Record
 	const iDevice = names.length ? col('设备') : -1;
 	const iProject = names.length ? col('智能体项目', '项目') : -1;
 	const sessions: FeishuSession[] = [];
-	for (const row of rows) {
+	// record_id_list 与 data.data 行矩阵按索引对位（SKILL.md 口径）——用索引循环，跳行不破坏对位
+	for (let ri = 0; ri < rows.length; ri++) {
+		const row = rows[ri];
 		if (!Array.isArray(row)) continue;
 		const pick = (i: number): string => {
 			if (i < 0) return '';
@@ -153,6 +158,8 @@ export function parseRecordList(jsonText: string, currentVault?: string): Record
 			device: pickAll(iDevice).trim(),
 		};
 		if (project) session.project = project;
+		const rid = rids[ri];
+		if (typeof rid === 'string' && rid) session.recordId = rid;
 		sessions.push(session);
 	}
 	return { ok: j.ok === true, identity, sessions };
@@ -241,4 +248,73 @@ export async function readFeishuLedger(cfg: FeishuConfig, currentVault?: string)
 /** 读台账：只取会话列表（降级为空数组）。需要区分失败与空的调用方用 readFeishuLedger。 */
 export async function readFeishuSessions(cfg: FeishuConfig): Promise<FeishuSession[]> {
 	return (await readFeishuLedger(cfg)).sessions;
+}
+
+/** 单条待写回：「智能体项目」字段新值（空串 = 清空，SKILL.md 口径「没有归属就留空」）。 */
+export interface ProjectFieldUpdate {
+	recordId: string;
+	value: string;
+}
+
+/** 单条写回结果。 */
+export interface ProjectWriteResult extends ProjectFieldUpdate {
+	ok: boolean;
+	/** 失败原因摘要（err.message 或 lark-cli 返回非 ok 的原文截断） */
+	error?: string;
+}
+
+/**
+ * 写回「智能体项目」字段（0.9.23，PD 首个台账写通道）：逐条顺序 +record-upsert --record-id，
+ * 只带这一个字段——lark-cli upsert 只刷新传入字段，其余列不受影响。
+ * 写身份固定 bot（session-register 约定：写入一律 --as bot，失败报用户、不退 user），带 cfg.profile（如 ZCode）。
+ * 逐条独立成败（部分失败不回滚已成功条目），调用方按返回数组提示与撤销。
+ */
+export async function updateFeishuProjectField(cfg: FeishuConfig, updates: readonly ProjectFieldUpdate[]): Promise<ProjectWriteResult[]> {
+	const cp = childProcess();
+	const results: ProjectWriteResult[] = [];
+	if (!cp || !cfg.cliPath || !cfg.baseToken || !cfg.tableId) {
+		return updates.map(u => ({ ...u, ok: false, error: 'lark-cli 未配置' }));
+	}
+	const path = pathMod();
+	const env = path
+		? { ...process.env, PATH: `${path.dirname(cfg.cliPath)}:${process.env.PATH ?? ''}` }
+		: { ...process.env };
+	for (const u of updates) {
+		const args = [
+			'base',
+			'+record-upsert',
+			'--base-token',
+			cfg.baseToken,
+			'--table-id',
+			cfg.tableId,
+			'--record-id',
+			u.recordId,
+			'--json',
+			JSON.stringify({ 智能体项目: u.value }),
+			'--format',
+			'json',
+			'--as',
+			'bot',
+		];
+		if (cfg.profile) args.push('--profile', cfg.profile);
+		try {
+			const stdout = await new Promise<string>((resolve, reject) => {
+				cp.execFile(cfg.cliPath, args, { timeout: 20000, maxBuffer: 8 * 1024 * 1024, env }, (err, out) => {
+					if (err) reject(err);
+					else resolve(String(out));
+				});
+			});
+			let okFlag = true;
+			try {
+				const j = JSON.parse(stdout) as { ok?: unknown };
+				if (j.ok === false) okFlag = false;
+			} catch {
+				// 无 JSON 返回：以退出码为准（execFile err 已排除），视为成功
+			}
+			results.push(okFlag ? { ...u, ok: true } : { ...u, ok: false, error: stdout.slice(0, 200) });
+		} catch (e) {
+			results.push({ ...u, ok: false, error: e instanceof Error ? e.message : String(e) });
+		}
+	}
+	return results;
 }

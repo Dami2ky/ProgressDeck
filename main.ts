@@ -5,7 +5,7 @@
 import { getAllTags, MetadataCache, Notice, Plugin, TFile } from 'obsidian';
 import { DEFAULT_SETTINGS, LedgerState, PriorityName, Settings, Snapshot, StatusName, pickActiveFeishu } from './src/model';
 import { readGuardSessionsHome } from './src/goalGuardReader';
-import { FeishuConfig, FeishuSession, readFeishuLedger } from './src/feishuReader';
+import { FeishuConfig, FeishuSession, ProjectWriteResult, readFeishuLedger, updateFeishuProjectField } from './src/feishuReader';
 import { ProgressDeckSettingTab } from './src/settings';
 import { collectWorks, extractMeta, ReaderDeps, toggleChecklistInText } from './src/vaultReader';
 import { ProgressDeckView } from './src/view';
@@ -125,6 +125,28 @@ export default class ProgressDeckPlugin extends Plugin {
 		const { larkCliPath, feishuBaseToken, feishuTableId, larkProfile } = this.settings;
 		if (!larkCliPath || !feishuBaseToken || !feishuTableId) return null;
 		return { cliPath: larkCliPath, baseToken: feishuBaseToken, tableId: feishuTableId, profile: larkProfile };
+	}
+
+	/**
+	 * 拖拽改「智能体项目」写回台账（0.9.23，PD 首个台账写通道）：逐条 +record-upsert（写 bot 身份，
+	 * 见 updateFeishuProjectField），成功条目就地写进 feishuCache——pickActiveFeishu 与 compute 都透传
+	 * 同一批对象引用，视图下次 render 即反映新分组，不必全量重读。
+	 * 缓存 TTL 到期后台重读时会用飞书权威值覆盖，与刚写入的值一致。
+	 */
+	async writeLedgerProject(updates: readonly { recordId: string; value: string }[]): Promise<ProjectWriteResult[]> {
+		const cfg = this.feishuConfig();
+		if (!cfg) return updates.map(u => ({ ...u, ok: false, error: '未配置飞书台账（lark-cli 路径 / Base Token / 表 ID）' }));
+		const results = await updateFeishuProjectField(cfg, updates);
+		const changed = new Map(results.filter(r => r.ok).map(r => [r.recordId, r.value]));
+		if (changed.size && this.feishuCache) {
+			for (const s of this.feishuCache.sessions) {
+				if (!s.recordId || !changed.has(s.recordId)) continue;
+				const v = changed.get(s.recordId)!;
+				if (v) s.project = v;
+				else delete s.project;
+			}
+		}
+		return results;
 	}
 
 	/**

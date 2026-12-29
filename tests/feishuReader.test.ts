@@ -4,8 +4,8 @@ import { parseMdLink, parseRecordList, pathFromObsidianUrl } from '../src/feishu
 
 const LINK = '[docs/工作说明.md](obsidian://open?vault=TestVault&file=docs%2F%E5%B7%A5%E4%BD%9C%E8%AF%B4%E6%98%8E.md)';
 
-/** 按 lark-cli 的真实输出拼一份：fields 是列名，data 是行矩阵（列序与 fields 一致）。 */
-const pack = (fields: string[], rows: unknown[][], extra: Record<string, unknown> = {}) =>
+/** 按 lark-cli 的真实输出拼一份：fields 是列名，data 是行矩阵（列序与 fields 一致）；行可为 null（模拟坏行）。 */
+const pack = (fields: string[], rows: (unknown[] | null)[], extra: Record<string, unknown> = {}) =>
 	JSON.stringify({ ok: true, identity: 'bot', data: { fields, data: rows, ...extra } });
 
 test('pathFromObsidianUrl：file 参数已解码；非 obsidian 链接返回 null', () => {
@@ -166,4 +166,31 @@ test('pathFromObsidianUrl/parseRecordList：跨库锚不挂（0.9.14 宁缺勿�
 		'VaultDamien',
 	);
 	assert.deepEqual(r.sessions.map(x => x.anchorPath), [null, 'docs/a.md', 'docs/b.md']);
+});
+
+test('parseRecordList：record_id_list 与行按索引对位（0.9.23 拖拽写回的定位键）', () => {
+	const r = parseRecordList(
+		pack(['对话名称', 'session ID'], [['甲', 'sess_1'], ['乙', 'sess_2']], {
+			record_id_list: ['recAAA', 'recBBB'],
+		}),
+	);
+	assert.equal(r.sessions[0].recordId, 'recAAA');
+	assert.equal(r.sessions[1].recordId, 'recBBB');
+});
+
+test('parseRecordList：跳行（非数组 / 无名行）后 recordId 仍按原始行索引对位', () => {
+	const r = parseRecordList(
+		pack(['对话名称'], [['甲'], null, [''], ['丙']], {
+			record_id_list: ['recA', 'recSkip1', 'recSkip2', 'recC'],
+		}),
+	);
+	// 「甲」= 第 0 行 → recA；非数组行、无名行被跳过；「丙」= 第 3 行 → recC（不是第 1 个）
+	assert.deepEqual(r.sessions.map(s => s.recordId), ['recA', 'recC']);
+});
+
+test('parseRecordList：record_id_list 缺失 / 元素非字符串 → 不带 recordId（旧行为兼容）', () => {
+	const missing = parseRecordList(pack(['对话名称'], [['甲']]));
+	assert.equal(missing.sessions[0].recordId, undefined);
+	const bad = parseRecordList(pack(['对话名称'], [['甲'], ['乙']], { record_id_list: [42, null] }));
+	assert.deepEqual(bad.sessions.map(s => s.recordId), [undefined, undefined]);
 });
