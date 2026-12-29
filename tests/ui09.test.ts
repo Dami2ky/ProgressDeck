@@ -18,6 +18,7 @@ import {
 } from '../src/model';
 import type { FeishuSession } from '../src/feishuReader';
 import { parseRecordList } from '../src/feishuReader';
+import { domainTreeHtml } from '../src/templates';
 import { toggleChecklistInText } from '../src/vaultReader';
 import { ALL_ASSISTANTS, canRetireWork, contentHtml, initialUi, retireViewState, sideHtml, UiState } from '../src/templates';
 import { sideCollapsed, sideRailLabel, sideToggleHtml } from '../src/templates';
@@ -239,6 +240,20 @@ test('详情页：撤掉「存档」卡，任务清单 / 关联会话 / 相关�
 		assert.ok(html.includes(`<div class="pd-card"><div class="pd-card-title"><span>${title}</span>`));
 	}
 	assert.ok(html.includes('min="2000-01-01"') && html.includes('max="2100-12-31"'));
+});
+
+test('域树「全部工作」行去掉可点收起 caret——点击本就无效（树平铺不读 ALL 折叠态），改为隐藏占位；子域 caret 正常（0.9.21）', () => {
+	const w1 = mk('a.md', { domain: 'PKM/仓库' }); // PKM 带子域，其 caret 可点；仓库为叶子
+	const c = compute([w1], { today: new Date(), rootTags: ['PKM'], domainPaths: [], feishuSessions: [], ledgerState: 'ready', remindAt: 6, hardCap: 8, staleDays: 14 });
+	const html = domainTreeHtml(c, { ...initialUi(), tab: 'domain', domain: 'ALL' });
+	// ALL 行（第一个 pd-tnode）的 caret 是隐藏占位形态：none class + disabled，视觉上无收起按键
+	const allRowStart = html.indexOf('data-action="node"');
+	const caretStart = html.indexOf('pd-tcaret', allRowStart);
+	const allCaret = html.slice(caretStart - 20, html.indexOf('</button>', caretStart));
+	assert.ok(allCaret.includes('pd-tcaret none'), 'ALL 行 caret 应带 none（隐藏占位）');
+	assert.ok(allCaret.includes('disabled'), 'ALL 行 caret 应 disabled');
+	// 带子域的行 caret 正常可点（无 none）
+	assert.ok(/class="pd-tcaret open"/.test(html), '带子域行 caret 应为 open 且可点');
 });
 
 test('分工说明置顶块：总览行的说明渲染为卡顶独立块，行下不重复；无总览行 / 无说明时不出块（0.9.20）', () => {

@@ -305,7 +305,10 @@ export function domainTreeHtml(c: Computed, ui: UiState): string {
 	};
 	const unfiled = visible.filter(w => !w.domain).length;
 	return (
-		row('ALL', '全部工作', 0, visible.length, 1, true) +
+		// 「全部工作」行不带可点 caret（0.9.21 去掉，Damien 报「实际不起作用」）——域树平铺渲染、
+		// 不读 ALL 的折叠状态，点击 caret 写 collapsed 无任何视觉变化；kids 传 0 让 caret 走
+		// 「隐藏但占位」形态（visibility:hidden），与叶子节点同款，缩进对齐不变
+		row('ALL', '全部工作', 0, visible.length, 0, true) +
 		c.tree.map(n => walk(n, 1)).join('') +
 		(unfiled ? row('__unfiled__', '未归域', 1, unfiled, 0, true) : '')
 	);
