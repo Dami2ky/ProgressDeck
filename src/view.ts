@@ -98,6 +98,11 @@ export class ProgressDeckView extends ItemView {
 		this.registerDomEvent(this.rootEl, 'click', this.onClick);
 		this.registerDomEvent(this.rootEl, 'input', this.onInput);
 		this.registerDomEvent(this.rootEl, 'compositionend', this.onCompositionEnd as EventListener);
+		// type=search 的清空路径（点原生 ×、按 Esc）派发 search 事件——它不冒泡、也不保证附带 input，
+		// 委托在 rootEl 上收不到，q 残留成「输入框已空、筛选退不出」（0.9.22 Damien 实测）；直接在框上注册
+		const searchEl = this.rootEl.querySelector('.pd-search') as HTMLElement | null;
+		// 'search' 不在标准 HTMLElementEventMap 里，cast 过类型检查（运行时真实存在）
+		if (searchEl) this.registerDomEvent(searchEl, 'search' as keyof HTMLElementEventMap, this.onCompositionEnd as EventListener);
 		this.registerDomEvent(this.rootEl, 'change', this.onChange);
 		this.registerDomEvent(this.rootEl, 'focusout', this.onFocusOut);
 		this.registerDomEvent(this.rootEl, 'keydown', this.onKeydown);
