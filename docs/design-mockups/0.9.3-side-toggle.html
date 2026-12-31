@@ -1,0 +1,1145 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ProgressDeck 0.9.3 侧栏示意 · 独立收起按钮</title>
+<style>
+/* ============ tokens ============ */
+:root{
+  --bg:#f4f4f1; --surface:#ffffff; --surface-2:#fafaf8; --surface-3:#f0f0ec;
+  --border:#e5e4df; --border-strong:#d2d1cb;
+  --text:#1c1c1a; --text-2:#4f4e49; --muted:#77756d; --faint:#a4a29a;
+  --accent:#3d5fd6; --accent-soft:#ebf0fc;
+  --high:#cf4330; --high-soft:#fbe9e6;
+  --green:#1c8055; --green-soft:#e4f2ea;
+  --blue:#2a67c9; --blue-soft:#e8f0fc;
+  --amber:#8f6410; --amber-soft:#faf0dc;
+  --gray-soft:#eceae5;
+  --shadow:0 1px 2px rgba(25,25,18,.04),0 10px 28px rgba(25,25,18,.06);
+  --radius:12px;
+}
+[data-theme="dark"]{
+  --bg:#161719; --surface:#1e2023; --surface-2:#1a1b1e; --surface-3:#282a2e;
+  --border:#2d3035; --border-strong:#3d4147;
+  --text:#eceae4; --text-2:#b3b1a9; --muted:#8d8b84; --faint:#686660;
+  --accent:#8ba4f7; --accent-soft:rgba(125,150,245,.15);
+  --high:#ff8474; --high-soft:rgba(255,116,98,.15);
+  --green:#66c79b; --green-soft:rgba(86,190,143,.14);
+  --blue:#7fa9f2; --blue-soft:rgba(110,155,235,.15);
+  --amber:#d9ad5e; --amber-soft:rgba(210,165,80,.14);
+  --gray-soft:#2a2c30;
+  --shadow:0 1px 2px rgba(0,0,0,.2),0 12px 30px rgba(0,0,0,.28);
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--text);
+  font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue","Segoe UI",sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+button{font-family:inherit}
+::selection{background:var(--accent-soft)}
+
+/* ============ shell ============ */
+.app{height:100vh;display:flex;flex-direction:column;background:var(--bg);overflow:hidden}
+.topbar{
+  height:56px;flex-shrink:0;display:flex;align-items:center;gap:22px;
+  padding:0 20px;background:var(--surface);border-bottom:1px solid var(--border);
+}
+.brand{display:flex;align-items:center;gap:9px;flex-shrink:0}
+.brand .mark{
+  width:18px;height:18px;border-radius:5px;
+  background:linear-gradient(140deg,var(--accent),#7d9af5);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.25);
+}
+.brand .bname{font-size:14.5px;font-weight:700;letter-spacing:-.01em}
+.brand .demo-tag{
+  font-size:10.5px;color:var(--muted);border:1px solid var(--border);
+  padding:1px 6px;border-radius:5px;margin-left:2px;letter-spacing:.02em;
+}
+.tabs{display:flex;gap:2px;background:var(--surface-3);padding:3px;border-radius:9px}
+.tab{
+  border:0;background:transparent;padding:6px 15px;border-radius:7px;
+  font-size:13.5px;color:var(--text-2);cursor:pointer;transition:.12s;
+}
+.tab:hover{color:var(--text)}
+.tab.active{background:var(--surface);color:var(--text);font-weight:600;box-shadow:0 1px 3px rgba(20,20,15,.12)}
+.top-right{margin-left:auto;display:flex;align-items:center;gap:2px}
+.icon-btn,.ghost-btn{
+  border:0;background:transparent;color:var(--muted);padding:6px 10px;border-radius:7px;
+  font-size:13px;cursor:pointer;transition:.12s;
+}
+.icon-btn{font-size:15px;line-height:1;padding:6px 8px}
+.icon-btn:hover,.ghost-btn:hover{background:var(--surface-3);color:var(--text)}
+
+.body{flex:1;display:flex;min-height:0}
+.sidebar{
+  width:236px;flex-shrink:0;background:var(--surface-2);border-right:1px solid var(--border);
+  padding:18px 10px 24px;overflow-y:auto;
+}
+.side-title{
+  font-size:11.5px;font-weight:600;color:var(--faint);letter-spacing:.08em;
+  padding:0 9px;margin:0 0 9px;
+}
+.side-note{margin:18px 9px 0;font-size:11px;line-height:1.55;color:var(--faint)}
+.tnode{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:6px 9px;border-radius:8px;font-size:13px;color:var(--text-2);
+  cursor:pointer;user-select:none;transition:.1s;margin-bottom:1px;
+}
+.tnode:hover{background:var(--surface-3);color:var(--text)}
+.tnode.active{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.tnode .cnt{font-size:11.5px;color:var(--faint);font-variant-numeric:tabular-nums}
+.tnode.active .cnt{color:var(--accent)}
+.tnode .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.main{flex:1;overflow-y:auto;padding:28px 38px 70px}
+.page{max-width:880px;margin:0 auto}
+.page.detail{max-width:800px;margin:0 auto}
+
+/* ============ page head ============ */
+.phead{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:20px}
+.phead h1{margin:0;font-size:22px;font-weight:700;letter-spacing:-.015em;line-height:1.25}
+.phead .sub{margin-top:4px;font-size:12.5px;color:var(--muted)}
+.controls{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.seg{display:inline-flex;background:var(--surface-3);padding:3px;border-radius:9px}
+.seg button{
+  border:0;background:transparent;padding:6px 12px;border-radius:7px;font-size:13px;
+  color:var(--muted);cursor:pointer;transition:.12s;
+}
+.seg button:hover{color:var(--text)}
+.seg button.active{background:var(--surface);color:var(--text);font-weight:600;box-shadow:0 1px 3px rgba(20,20,15,.1)}
+.switch{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);cursor:pointer;user-select:none;white-space:nowrap}
+.switch input{position:absolute;opacity:0;pointer-events:none}
+.switch .track{
+  width:30px;height:18px;border-radius:999px;background:var(--border-strong);
+  position:relative;transition:.15s;flex-shrink:0;display:inline-block;
+}
+.switch .thumb{
+  width:14px;height:14px;border-radius:50%;background:#fff;position:absolute;top:2px;left:2px;
+  transition:.15s;box-shadow:0 1px 2px rgba(0,0,0,.25);
+}
+.switch input:checked + .track{background:var(--accent)}
+.switch input:checked + .track .thumb{transform:translateX(12px)}
+.sort-select{
+  border:1px solid var(--border);background:var(--surface);color:var(--text-2);
+  font-size:12.5px;padding:6px 26px 6px 10px;border-radius:8px;cursor:pointer;
+  appearance:none;-webkit-appearance:none;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path d='M1 1l4 4 4-4' fill='none' stroke='%238a8880' stroke-width='1.4' stroke-linecap='round'/></svg>");
+  background-repeat:no-repeat;background-position:right 9px center;
+}
+
+/* ============ rows ============ */
+.node{margin-bottom:2px}
+.row{
+  display:flex;align-items:center;gap:10px;
+  background:var(--surface);border:1px solid var(--border);border-radius:11px;
+  padding:11px 12px 11px 14px;margin-bottom:8px;cursor:pointer;
+  transition:border-color .12s,box-shadow .12s,background .12s;
+}
+.row:hover{border-color:var(--border-strong);box-shadow:var(--shadow)}
+.row-high{border-left:3px solid var(--high);padding-left:11px}
+.row-ancestor{background:transparent;border-color:transparent;padding:7px 8px;margin-bottom:4px;box-shadow:none}
+.row-ancestor:hover{background:var(--surface-2);border-color:var(--border);box-shadow:none}
+.row-ancestor .row-title{font-size:13.5px;font-weight:600;color:var(--text-2)}
+.caret{
+  width:20px;height:20px;border:0;background:transparent;color:var(--muted);
+  display:inline-flex;align-items:center;justify-content:center;border-radius:5px;
+  padding:0;cursor:pointer;flex-shrink:0;transition:.12s;
+}
+.caret:hover{background:var(--surface-3);color:var(--text-2)}
+.caret.open{transform:rotate(90deg)}
+.row-main{display:flex;align-items:center;gap:8px;flex:1;min-width:0}
+.row-title{
+  font-size:14.5px;font-weight:600;color:var(--text);letter-spacing:-.005em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;
+}
+.badge{font-size:11px;font-weight:600;line-height:1.45;padding:2px 6px;border-radius:5px;white-space:nowrap;flex-shrink:0}
+.badge.high{color:var(--high);background:var(--high-soft)}
+.badge.prio-mid{color:var(--amber);background:var(--amber-soft)}
+.badge.prio-low{color:var(--muted);background:var(--gray-soft)}
+.badge.prio-none{color:var(--faint);background:transparent;border:1px dashed var(--border-strong);font-weight:500}
+.badge.archive{color:var(--green);background:var(--green-soft)}
+.badge.gap{color:var(--amber);background:var(--amber-soft)}
+.tag-ancestor{
+  font-size:10.5px;color:var(--faint);border:1px solid var(--border);
+  border-radius:4px;padding:1px 5px;white-space:nowrap;flex-shrink:0;
+}
+.status-chip{
+  display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:500;
+  padding:2px 7px;border-radius:999px;white-space:nowrap;flex-shrink:0;
+}
+.status-chip::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.85}
+.s-plan{color:var(--muted);background:var(--gray-soft)}
+.s-active{color:var(--blue);background:var(--blue-soft)}
+.s-inuse{color:var(--green);background:var(--green-soft)}
+.s-hold{color:var(--amber);background:var(--amber-soft)}
+.s-done{color:var(--muted);background:var(--gray-soft);opacity:.8}
+.row-right{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.row-meta{font-size:12px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.row-domain{font-size:11.5px;color:var(--faint);white-space:nowrap}
+.row-note{
+  width:22px;height:22px;border:0;background:transparent;color:var(--faint);
+  border-radius:6px;cursor:pointer;font-size:13px;line-height:1;padding:0;
+  display:inline-flex;align-items:center;justify-content:center;transition:.12s;flex-shrink:0;
+}
+.row-note:hover{background:var(--accent-soft);color:var(--accent)}
+.row-chev{color:var(--faint);font-size:16px;line-height:1}
+.kids{margin-left:22px;padding-left:14px;border-left:1px solid var(--border)}
+
+.domain-group{margin-bottom:20px}
+.dhead{
+  display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;
+  color:var(--muted);letter-spacing:.02em;padding:0 2px 7px;
+}
+.dhead .cnt{font-weight:500;color:var(--faint)}
+.dhead::after{content:"";flex:1;height:1px;background:var(--border)}
+
+.mock-note{margin-top:26px;text-align:center;font-size:11.5px;color:var(--faint)}
+.empty{padding:54px 20px;text-align:center;color:var(--muted)}
+.empty b{display:block;font-size:14px;color:var(--text-2);margin-bottom:6px}
+.empty .hint{font-size:12.5px;color:var(--faint)}
+
+/* ============ detail ============ */
+.detail-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.open-doc-btn{
+  border:1px solid var(--border);background:var(--surface);color:var(--text-2);
+  font-size:12.5px;padding:5px 10px;border-radius:7px;cursor:pointer;transition:.12s;
+  display:inline-flex;align-items:center;gap:5px;white-space:nowrap;
+}
+.open-doc-btn:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.back{
+  border:0;background:transparent;color:var(--muted);font-size:13px;cursor:pointer;
+  padding:5px 8px;margin-left:-8px;border-radius:7px;display:inline-flex;align-items:center;gap:4px;
+}
+.back:hover{background:var(--surface-3);color:var(--text)}
+.detail-head{margin-top:8px}
+.detail-head h1{margin:0 0 10px;font-size:24px;font-weight:700;letter-spacing:-.02em;line-height:1.3}
+.detail-chips{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.detail-desc{font-size:14px;color:var(--text-2);line-height:1.65;margin:14px 0 18px}
+.next-card{
+  background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--accent);
+  border-radius:10px;padding:13px 16px;margin-bottom:12px;
+}
+.next-card .lbl{font-size:11px;font-weight:600;letter-spacing:.08em;color:var(--faint);margin-bottom:3px}
+.next-card .val{font-size:15.5px;font-weight:600;letter-spacing:-.005em}
+.next-card .val.none{color:var(--faint);font-weight:400;font-size:14px}
+.stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:9px 12px;min-width:0}
+.stat .lbl{font-size:11px;color:var(--faint);letter-spacing:.04em;margin-bottom:2px}
+.stat .val{font-size:13px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat .val.warn{color:var(--amber)}
+.stat .val.hot{color:var(--high)}
+.inline-link{border:0;background:transparent;padding:0;color:var(--accent);font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
+.inline-link:hover{text-decoration:underline}
+
+.detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
+.card-title{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.03em;margin-bottom:9px;
+}
+.card-title .mini{font-weight:500;color:var(--faint);font-size:11.5px;font-variant-numeric:tabular-nums}
+.task{display:flex;align-items:flex-start;gap:8px;padding:3.5px 0;font-size:13px;line-height:1.4;cursor:pointer;color:var(--text)}
+.task input{margin:2px 0 0;width:14px;height:14px;accent-color:var(--accent);cursor:pointer;flex-shrink:0}
+.task.done .t{color:var(--faint);text-decoration:line-through}
+.task .t{min-width:0}
+.sess{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed var(--border)}
+.sess:last-child{border-bottom:0;padding-bottom:2px}
+.sess .sname{flex:1;min-width:0;font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sess-meta{font-size:11.5px;color:var(--muted);white-space:nowrap;display:flex;align-items:center;gap:6px}
+.asst{font-size:10.5px;padding:1px 5px;border-radius:4px;background:var(--surface-3);color:var(--text-2)}
+.dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+.dot.live{background:var(--green)}
+.dot.off{background:var(--border-strong)}
+.rel{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:13px}
+.rel .kind{font-size:10.5px;color:var(--muted);border:1px solid var(--border);border-radius:4px;padding:1px 5px;flex-shrink:0}
+.rel .rtitle{color:var(--text);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.archive-line{margin-top:9px;padding-top:9px;border-top:1px dashed var(--border);font-size:12px;color:var(--muted)}
+.small-empty{font-size:12.5px;color:var(--faint);padding:4px 0 2px}
+
+/* ============ toast ============ */
+.toast{
+  position:fixed;left:50%;bottom:28px;transform:translate(-50%,8px);
+  background:#22242a;color:#f2f1ec;font-size:12.5px;padding:9px 15px;border-radius:9px;
+  opacity:0;pointer-events:none;transition:.2s;z-index:10;box-shadow:0 8px 28px rgba(0,0,0,.25);
+  max-width:80vw;text-align:center;
+}
+[data-theme="dark"] .toast{background:#e9e8e3;color:#1c1c1a}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* ============ 0.9.2 侧栏收窄 / 收起窄条 ============ */
+.sidebar.side-narrow{width:164px;padding-left:8px;padding-right:8px}
+.sidebar.side-narrow .tnode{gap:6px;padding-left:8px;padding-right:8px}
+.sidebar.side-narrow .side-note{margin:16px 8px 0;font-size:10.5px}
+.side-rail{
+  display:none;width:28px;flex-shrink:0;flex-direction:column;align-items:center;gap:8px;
+  padding:14px 0;background:var(--surface-2);border-right:1px solid var(--border);
+  color:var(--muted);cursor:pointer;transition:.12s;user-select:none;
+}
+.side-rail:hover{color:var(--accent);background:var(--surface-3)}
+.side-rail .rail-ico{font-size:12px;line-height:1}
+.side-rail .rail-label{writing-mode:vertical-rl;letter-spacing:.14em;font-size:12px}
+.demo-banner{
+  display:flex;align-items:center;gap:8px;padding:7px 20px;font-size:12px;
+  color:var(--amber);background:var(--amber-soft);border-bottom:1px solid var(--border);
+}
+.demo-banner b{font-weight:600}
+.side-toggle{
+  display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border:1px solid var(--border);
+  border-radius:6px;background:transparent;color:var(--muted);font-size:12.5px;cursor:pointer;transition:.12s;
+}
+.side-toggle:hover{color:var(--accent);border-color:var(--accent)}
+/* ============ responsive ============ */
+@media (max-width:820px){
+  .main{padding:22px 20px 60px}
+  .sidebar{width:196px}
+  .sidebar.side-narrow{width:150px}
+  .detail-grid{grid-template-columns:1fr}
+  .stat-grid{grid-template-columns:repeat(2,1fr)}
+  .brand .demo-tag{display:none}
+}
+@media (max-width:640px){
+  .topbar{gap:12px;padding:0 12px}
+  .ghost-btn{display:none}
+  .body{flex-direction:column}
+  .sidebar{width:100%;max-height:168px;border-right:0;border-bottom:1px solid var(--border);padding:12px 10px}
+  .sidebar.side-narrow{width:100%}
+  .side-rail{width:100%;flex-direction:row;justify-content:center;border-right:0;border-bottom:1px solid var(--border);padding:8px 0}
+  .side-rail .rail-label{writing-mode:horizontal-tb}
+  .row-title{white-space:normal}
+  .row-meta{display:none}
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="mark"></span>
+      <span class="bname">ProgressDeck</span>
+      <span class="demo-tag">界面示意</span>
+    </div>
+    <nav class="tabs" id="tabs">
+      <button class="tab" data-action="tab" data-tab="focus">聚焦</button>
+      <button class="tab" data-action="tab" data-tab="domain">主题域</button>
+      <button class="tab" data-action="tab" data-tab="assistant">智能体</button>
+    </nav>
+    <div class="top-right">
+      <button class="icon-btn" data-action="theme" title="切换浅色 / 深色">◐</button>
+      <button class="ghost-btn" title="重读库内文档与外部会话源（示意）">刷新</button>
+      <button class="ghost-btn" title="打开 ProgressDeck 设置（示意）">设置</button>
+    </div>
+  </header>
+  <div class="demo-banner"><b>0.9.3 示意</b>：收起改成独立按钮（主区右上「‹ 收起左栏」，收起后「› 展开左栏」；窄条也可点）。点「全部工作」/「全部智能体」只切换范围，不再收起左栏——选某个域或某个智能体后也能收起，主区照常显示它。</div>
+  <div class="body">
+    <aside class="sidebar" id="sidebar"></aside>
+    <button class="side-rail" id="rail" data-action="expandSide" title="展开左栏"></button>
+    <main class="main" id="main"></main>
+  </div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+/* ========================================================
+   示意数据：取自当前 VaultDamien 的真实工作，个别字段做了
+   演示化调整（如 ZCode技能机制 标为“高”以展示三级连带）。
+   ======================================================== */
+const works = [
+  {
+    id:'agent-parent', title:'个人Agent管理', status:'完成', priority:'低',
+    domain:'Software/Agent', parent:null, days:7, assistant:'WorkBuddy', archive:true,
+    desc:'个人多 Agent 协同使用心得',
+    next:'合理规划', review:null,
+    tasks:[], related:[
+      {title:'豆包学习记录', kind:'子工作'},
+      {title:'ZCode学习记录', kind:'子工作'},
+      {title:'WorkBuddy学习记录', kind:'子工作'}
+    ],
+    sessions:[{name:'个人Agent管理', assistant:'WorkBuddy', status:'已归档', time:'12-16'}]
+  },
+  {
+    id:'doubao', title:'豆包学习记录', status:'在用', priority:'高',
+    domain:'Software/Agent', parent:'agent-parent', days:2, assistant:'豆包工作', archive:false,
+    desc:'豆包 / 豆包工作学习使用，Mac 本地及 iOS 云端使用经验',
+    next:'思考各种应用场景', review:null,
+    tasks:[
+      {text:'整理 Mac 本地使用场景', done:true},
+      {text:'补充 iOS 云端使用心得', done:false},
+      {text:'试用新模型并记录对比', done:false}
+    ],
+    related:[{title:'个人Agent管理', kind:'父工作'}],
+    sessions:[{name:'豆包学习记录', assistant:'豆包工作', status:'活跃', time:'12-21'}]
+  },
+  {
+    id:'zcode', title:'ZCode学习记录', status:'在用', priority:'高',
+    domain:'Software/Agent', parent:'agent-parent', days:0, assistant:'ZCode', archive:false,
+    desc:'ZCode 研究主线主落档——主线规划、研究进展与本地使用经验（2026-12-18 落定）',
+    next:'正常使用沉淀', review:null,
+    tasks:[
+      {text:'沉淀主线规划', done:true},
+      {text:'整理本地使用经验', done:true},
+      {text:'跟进技能机制子项', done:false}
+    ],
+    related:[
+      {title:'ZCode技能机制', kind:'子工作'},
+      {title:'个人Agent管理', kind:'父工作'}
+    ],
+    sessions:[{name:'ZCode学习记录', assistant:'ZCode', status:'活跃', time:'今天 09:40'}]
+  },
+  {
+    id:'zskill', title:'ZCode技能机制', status:'进行', priority:'高',
+    domain:'Software/Agent', parent:'zcode', days:1, assistant:'ZCode', archive:false,
+    desc:'ZCode 技能机制说明——技能发现顺序、中央技能库接入方式（skills.roots）、SKILL.md 格式要求与指令文件位置',
+    next:'处理 Agents', review:null,
+    tasks:[
+      {text:'梳理技能发现顺序', done:true},
+      {text:'补 skills.roots 接入说明', done:false}
+    ],
+    related:[{title:'ZCode学习记录', kind:'父工作'}],
+    sessions:[{name:'ZCode技能机制梳理', assistant:'ZCode', status:'活跃', time:'昨天'}]
+  },
+  {
+    id:'wb', title:'WorkBuddy学习记录', status:'在用', priority:'高',
+    domain:'Software/Agent', parent:'agent-parent', days:5, assistant:'WorkBuddy', archive:false,
+    desc:'学习如何使用 WorkBuddy 笔记',
+    next:'', review:null,
+    tasks:[
+      {text:'记录常用命令与快捷键', done:false},
+      {text:'整理工作区笔记规范', done:false}
+    ],
+    related:[],
+    sessions:[{name:'WorkBuddy学习记录', assistant:'WorkBuddy', status:'已归档', time:'12-18'}]
+  },
+  {
+    id:'huake-parent', title:'上海校友会建设分会', status:'完成', priority:'低',
+    domain:'家庭日常/华科', parent:null, days:15, assistant:'Claudian', archive:false,
+    desc:'建设分会主入口',
+    next:'正常使用', review:null,
+    tasks:[], related:[
+      {title:'建设分会年会暨揭牌仪式', kind:'子工作'},
+      {title:'苏州校友组织拜访', kind:'子工作'},
+      {title:'中信科拜访', kind:'子工作'}
+    ],
+    sessions:[]
+  },
+  {
+    id:'annual', title:'建设分会年会暨揭牌仪式', status:'进行', priority:'高',
+    domain:'家庭日常/华科', parent:'huake-parent', days:2, assistant:'Hermes', archive:false,
+    desc:'校友企业走访',
+    next:'近期去考查现场', review:'2026-12-25',
+    tasks:[
+      {text:'确认现场考察时间', done:true},
+      {text:'联系校友会秘书处', done:false},
+      {text:'准备揭牌仪式物料', done:false}
+    ],
+    related:[{title:'上海校友会建设分会', kind:'父工作'}],
+    sessions:[{name:'华科建设分会年会筹备', assistant:'Hermes', status:'活跃', time:'12-21'}]
+  },
+  {
+    id:'suzhou', title:'苏州校友组织拜访', status:'进行', priority:null,
+    domain:'家庭日常/华科', parent:'huake-parent', days:4, assistant:'豆包工作', archive:false,
+    desc:'计划去拜访讨论 2027 年论坛筹备计划',
+    next:'计划 27 年元旦前去拜访', review:'2026-12-26',
+    tasks:[
+      {text:'约定拜访时间', done:false},
+      {text:'准备论坛筹备提纲', done:false}
+    ],
+    related:[{title:'上海校友会建设分会', kind:'父工作'}],
+    sessions:[]
+  },
+  {
+    id:'zhongxin', title:'中信科拜访', status:'进行', priority:null,
+    domain:'家庭日常/华科', parent:'huake-parent', days:9, assistant:'豆包工作', archive:false,
+    desc:'校友企业走访',
+    next:'完成回顾记录', review:null,
+    tasks:[], related:[{title:'上海校友会建设分会', kind:'父工作'}],
+    sessions:[]
+  },
+  {
+    id:'miaoda', title:'飞书妙搭', status:'进行', priority:null,
+    domain:'Software/Feishu', parent:null, days:10, assistant:'WorkBuddy', archive:false,
+    desc:'飞书妙搭（Feishu Miaoda / Spark）——飞书官方企业场景 AI 原生系统搭建工具，含 OpenClaw 云端部署能力',
+    next:'', review:null,
+    tasks:[
+      {text:'整理 MiaodaClaw 实例溯源', done:false},
+      {text:'补充 OpenClaw 部署说明', done:false}
+    ],
+    related:[{title:'企业豆包及飞书 AI用量洞察平台', kind:'子工作'}],
+    sessions:[{name:'飞书妙搭调研', assistant:'WorkBuddy', status:'已归档', time:'12-13'}]
+  },
+  {
+    id:'dosight', title:'企业豆包及飞书 AI用量洞察平台', status:'进行', priority:'高',
+    domain:'Software/Feishu', parent:'miaoda', days:1, assistant:'WorkBuddy', archive:false,
+    desc:'企业豆包及飞书 AI 用量洞察平台——灰度审批与配置',
+    next:'等灰度审批通过，并完成配置', review:'2026-12-26',
+    tasks:[
+      {text:'确认灰度审批状态', done:true},
+      {text:'完成平台基础配置', done:false},
+      {text:'整理用量洞察口径', done:false}
+    ],
+    related:[
+      {title:'飞书妙搭', kind:'父工作'},
+      {title:'飞书权限速查', kind:'相关文档'}
+    ],
+    sessions:[
+      {name:'企业豆包及飞书 AI用量洞察平台', assistant:'WorkBuddy', status:'活跃', time:'12-22'},
+      {name:'豆包用量研究', assistant:'DeepSeekHarness', status:'已归档', time:'12-15'}
+    ]
+  },
+  {
+    id:'feishuperm', title:'飞书权限速查', status:'在用', priority:'低',
+    domain:'Software/Feishu', parent:null, days:1, assistant:'WorkBuddy', archive:false,
+    desc:'飞书权限体系地图（凭证层 / 容器层 / 资源层三分）与按症状导航',
+    next:'正常使用验证', review:null,
+    tasks:[], related:[{title:'企业豆包及飞书 AI用量洞察平台', kind:'相关文档'}],
+    sessions:[{name:'飞书权限速查维护', assistant:'WorkBuddy', status:'活跃', time:'12-22'}]
+  },
+  {
+    id:'people', title:'个人人员管理系统', status:'进行', priority:null,
+    domain:'家庭日常', parent:null, days:0, assistant:'ZCode', archive:true,
+    desc:'个人人员管理方案讨论及实施',
+    next:'赶快完成MVP，用起来', review:null,
+    tasks:[],
+    related:[],
+    sessions:[]
+  },
+  {
+    id:'nas', title:'多NAS去重总说明', status:'进行', priority:'低',
+    domain:'PKM/MBP', parent:null, days:2, assistant:'ZCode', archive:false,
+    desc:'多NAS去重的整理逻辑总说明——七条设计原则、四层模型、五种典型场景方法路径',
+    next:'先整理个人电脑 iMac', review:'2026-12-31',
+    tasks:[
+      {text:'整理 iMac 本地目录', done:false},
+      {text:'比对 NAS 重复清单', done:false}
+    ],
+    related:[],
+    sessions:[{name:'多NAS去重', assistant:'ZCode', status:'活跃', time:'12-21'}]
+  },
+  {
+    id:'approval', title:'公司审批流方案', status:'搁置', priority:'低',
+    domain:'公司/制度流程', parent:null, days:40, assistant:'ZCode', archive:false,
+    desc:'公司审批流方案及技术讨论',
+    next:'还没有完成成本比对审批', review:'2026-12-31',
+    tasks:[], related:[],
+    sessions:[{name:'公司审批流方案', assistant:'ZCode', status:'已归档', time:'11-13'}]
+  },
+  {
+    id:'progdeck', title:'ProgressDeck', status:'完成', priority:'中',
+    domain:'Software/VC', parent:null, days:0, assistant:'WorkBuddy', archive:true,
+    desc:'ProgressDeck 个人主文档——心得体会与迭代想法',
+    next:'正常运行', review:null,
+    tasks:[], related:[{title:'ProgressDeck方案', kind:'相关文档'}],
+    sessions:[{name:'ProgressDeck', assistant:'WorkBuddy', status:'活跃', time:'今天 10:05'}]
+  },
+  {
+    id:'quotadeck', title:'QuotaDeck', status:'完成', priority:'低',
+    domain:'Software/VC', parent:null, days:0, assistant:'WorkBuddy', archive:true,
+    desc:'自研 macOS 菜单栏应用，集中监控所有 AI Coding Plan 的 5 小时/周余量与余额',
+    next:'正常使用', review:null,
+    tasks:[], related:[],
+    sessions:[{name:'QuotaDeck', assistant:'WorkBuddy', status:'已归档', time:'12-12'}]
+  }
+];
+
+/* 台账字段（示意）：助手 / 智能体项目 / 设备，取值与飞书会话登记表一致 */
+const ledgerMeta = {
+  'agent-parent': ['WorkBuddy', '个人学习研究', 'MBP14'],
+  'doubao':       ['豆包工作',  '个人学习研究', 'MBP14'],
+  'zcode':        ['ZCode',     '个人学习研究', 'MBP14'],
+  'zskill':       ['ZCode',     '个人学习研究', 'MBP14'],
+  'wb':           ['WorkBuddy', '个人学习研究', 'MBP14'],
+  'huake-parent': ['Claudian',  '个人助理',     'MBP14'],
+  'annual':       ['Hermes',    '个人助理',     'ECS'],
+  'suzhou':       ['豆包工作',  '个人助理',     'iPhone15P'],
+  'zhongxin':     ['豆包工作',  '个人助理',     'iPhone15P'],
+  'miaoda':       ['WorkBuddy', '技术/经验',    'MBP14'],
+  'dosight':      ['WorkBuddy', '公司管理',     'MBP14'],
+  'feishuperm':   ['WorkBuddy', '技术/经验',    'MBP14'],
+  'people':       ['Hermes',    '无',          'MBP14'],   // 台账 reczz28gzm8YOMy1：助手 Hermes / 设备 MBP14 / 智能体项目 无
+  'nas':          ['ZCode',     '资料整理',     'MBP14'],
+  'approval':     ['ZCode',     '公司管理',     'MBP14'],
+  'progdeck':     ['WorkBuddy', '个人助理',     'MBP14'],
+  'quotadeck':    ['WorkBuddy', '个人学习研究', 'MBP14']
+};
+works.forEach(w => {
+  const meta = ledgerMeta[w.id];
+  if(!meta) return;
+  w.assistant = meta[0];
+  w.project = meta[1];
+  w.device = meta[2];
+});
+
+const byId = Object.fromEntries(works.map(w => [w.id, w]));
+const TODAY = new Date(2026, 11, 23);
+
+/* 域树（顺序即显示顺序） */
+const domainTree = [
+  {name:'PKM', path:'PKM', children:[{name:'MBP', path:'PKM/MBP'}]},
+  {name:'Software', path:'Software', children:[
+    {name:'Agent', path:'Software/Agent'},
+    {name:'Feishu', path:'Software/Feishu'},
+    {name:'VC', path:'Software/VC'}
+  ]},
+  {name:'公司', path:'公司', children:[{name:'制度流程', path:'公司/制度流程'}]},
+  {name:'家庭日常', path:'家庭日常', children:[{name:'华科', path:'家庭日常/华科'}]},
+  {name:'学习研究', path:'学习研究', children:[]},
+  {name:'综合杂项', path:'综合杂项', children:[]}
+];
+const flatDomains = [];
+(function walk(nodes, depth){
+  nodes.forEach(n => {
+    flatDomains.push({path:n.path, name:n.name, depth});
+    if(n.children && n.children.length) walk(n.children, depth+1);
+  });
+})(domainTree, 0);
+
+/* 智能体 = 飞书会话登记表「助手」字段的真实选项 */
+const assistantOrder = ['WorkBuddy','ZCode','豆包工作','Hermes','Claudian','DeepSeekHarness'];
+/* 智能体项目 = 登记表「智能体项目」字段（显示顺序） */
+const projectOrder = ['个人助理','个人学习研究','公司管理','资料整理','技术/经验','云电脑（项目）','润辰项目协作','管理','无','None'];
+
+const state = {
+  tab:'assistant',
+  scope:'high',          // high | all
+  showClosed:false,      // 显示已完成 / 搁置
+  domain:'ALL',
+  assistant:'WorkBuddy',
+  domainCollapsed:false,     // 主题域：独立收起按钮控制（与选中哪个域无关）
+  assistantCollapsed:false,  // 智能体：独立收起按钮控制（与选中哪个智能体无关）
+  sort:'name',           // name | priority
+  detail:null,
+  collapsed:new Set()
+};
+
+const isActive = w => w.status !== '完成' && w.status !== '搁置';
+const passesFilter = w => state.showClosed || isActive(w);
+const statusCls = s => ({'计划':'s-plan','进行':'s-active','在用':'s-inuse','搁置':'s-hold','完成':'s-done'}[s] || 's-plan');
+const statusChip = w => `<span class="status-chip ${statusCls(w.status)}">${w.status}</span>`;
+const activityText = d => d === 0 ? '今天' : d === 1 ? '昨天' : `${d} 天前`;
+const prioRank = p => p === '高' ? 0 : p === '中' ? 1 : p === '低' ? 2 : 3;
+
+const sortWorks = (list, mode) => {
+  const arr = list.slice();
+  if(mode === 'priority'){
+    arr.sort((a,b) => prioRank(a.priority) - prioRank(b.priority) || a.title.localeCompare(b.title,'zh'));
+  } else {
+    arr.sort((a,b) => a.title.localeCompare(b.title,'zh'));
+  }
+  return arr;
+};
+
+/* ---------------- 通用行 ---------------- */
+function rowHtml(w, opts = {}){
+  const noteBtn = `<button class="row-note" data-action="note" data-id="${w.id}" title="分屏打开文档（已在页签则跳转）">↗</button>`;
+  return `<div class="row${w.priority === '高' ? ' row-high' : ''}" data-action="open" data-id="${w.id}">
+    <div class="row-main">
+      <span class="row-title">${w.title}</span>
+      ${prioBadge(w)}
+      ${opts.showStatus === false ? '' : statusChip(w)}
+    </div>
+    <span class="row-right">
+      ${opts.showDomain ? `<span class="row-domain">${domainLabel(w.domain)}</span>` : ''}
+      <span class="row-meta">${activityText(w.days)}</span>
+      ${noteBtn}
+      <span class="row-chev">›</span>
+    </span>
+  </div>`;
+}
+
+/* ---------------- 聚焦 ---------------- */
+function focusModel(){
+  const highs = works.filter(w => w.priority === '高' && passesFilter(w));
+  const inc = new Set();
+  for(const h of highs){
+    let cur = h;
+    while(cur){
+      inc.add(cur.id);
+      cur = cur.parent ? byId[cur.parent] : null;
+    }
+  }
+  const ancestors = [...inc].map(id => byId[id]).filter(w => w.priority !== '高').length;
+  return { highs, inc, ancestors };
+}
+
+function focusNode(w, inc){
+  const isHigh = w.priority === '高';
+  const kids = works.filter(x => x.parent === w.id && inc.has(x.id))
+    .sort((a,b) => (a.priority === '高' ? 0 : 1) - (b.priority === '高' ? 0 : 1) || prioRank(a.priority) - prioRank(b.priority) || a.title.localeCompare(b.title,'zh'));
+  const collapsed = state.collapsed.has(w.id);
+  const caretSvg = '<svg viewBox="0 0 12 12" width="12" height="12"><path d="M4.5 2.5L8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const caret = kids.length
+    ? `<button class="caret${collapsed ? '' : ' open'}" data-action="caret" data-id="${w.id}" title="展开 / 收起">${caretSvg}</button>`
+    : '';
+  const rowCls = isHigh ? 'row row-high' : 'row row-ancestor';
+  return `<div class="node">
+    <div class="${rowCls}" data-action="open" data-id="${w.id}">
+      ${caret}
+      <div class="row-main">
+        <span class="row-title">${w.title}</span>
+        ${isHigh ? prioBadge(w) : `<span class="tag-ancestor">父工作</span>${prioBadge(w)}`}
+        ${statusChip(w)}
+      </div>
+      <span class="row-right">
+        <span class="row-meta">${activityText(w.days)}</span>
+        <button class="row-note" data-action="note" data-id="${w.id}" title="分屏打开文档（已在页签则跳转）">↗</button>
+        <span class="row-chev">›</span>
+      </span>
+    </div>
+    ${kids.length && !collapsed ? `<div class="kids">${kids.map(k => focusNode(k, inc)).join('')}</div>` : ''}
+  </div>`;
+}
+
+function renderFocus(){
+  const { highs, inc, ancestors } = focusModel();
+  const scopeSeg = `<div class="seg">
+      <button class="${state.scope === 'high' ? 'active' : ''}" data-action="scope" data-scope="high">高优先级</button>
+      <button class="${state.scope === 'all' ? 'active' : ''}" data-action="scope" data-scope="all">全部未结项</button>
+    </div>`;
+  const switchHtml = toggleSwitch();
+
+  let body;
+  if(state.scope === 'high'){
+    const roots = [...inc].map(id => byId[id])
+      .filter(w => !w.parent || !inc.has(w.parent))
+      .sort((a,b) => (a.priority === '高' ? 0 : 1) - (b.priority === '高' ? 0 : 1) || prioRank(a.priority) - prioRank(b.priority) || a.title.localeCompare(b.title,'zh'));
+    body = roots.length
+      ? roots.map(w => focusNode(w, inc)).join('')
+      : emptyState('没有高优先级的工作', '建一篇工作并把 priority 设为「高」，或切到「全部未结项」看看。');
+  } else {
+    const list = works.filter(passesFilter);
+    const sorted = list.slice().sort((a,b) =>
+      (a.priority === '高' ? 0 : 1) - (b.priority === '高' ? 0 : 1) || a.days - b.days || a.title.localeCompare(b.title,'zh'));
+    body = sorted.length
+      ? sorted.map(w => rowHtml(w)).join('')
+      : emptyState('这里没有工作', '打开「显示已完成 / 搁置」或去「按域」看看。');
+  }
+
+  return `<div class="page">
+    <div class="phead">
+      <div>
+        <h1>聚焦工作</h1>
+        <div class="sub">${state.scope === 'high'
+          ? `高优先级 ${highs.length} 项 · 带入父工作 ${ancestors} 项`
+          : `${state.showClosed ? '全部工作' : '全部未结项'} ${works.filter(passesFilter).length} 项`}</div>
+      </div>
+      <div class="controls">${scopeSeg}${switchHtml}</div>
+    </div>
+    ${body}
+  </div>`;
+}
+
+function sideCollapsedNow(){
+  return state.tab === 'domain' ? state.domainCollapsed : state.tab === 'assistant' ? state.assistantCollapsed : false;
+}
+function sideToggle(){
+  const c = sideCollapsedNow();
+  return `<button class="side-toggle" data-action="toggleSide" title="${c ? '展开左栏范围树' : '收起左栏，主区只看当前范围'}">${c ? '› 展开左栏' : '‹ 收起左栏'}</button>`;
+}
+
+/* ---------------- 按域 ---------------- */
+function domainCount(path){
+  return works.filter(w => passesFilter(w) && (path === 'ALL' || w.domain === path || (w.domain || '').startsWith(path + '/'))).length;
+}
+
+function renderDomainSidebar(){
+  let html = '';
+  html += `<div class="tnode ${state.domain === 'ALL' ? 'active' : ''}" data-action="domain" data-domain="ALL">
+      <span class="name">全部工作</span><span class="cnt">${domainCount('ALL')}</span></div>`;
+  flatDomains.forEach(d => {
+    html += `<div class="tnode ${state.domain === d.path ? 'active' : ''}" data-action="domain" data-domain="${d.path}" style="padding-left:${9 + d.depth * 14}px">
+        <span class="name">${d.name}</span><span class="cnt">${domainCount(d.path)}</span></div>`;
+  });
+  html += `<div class="side-note">计数随「显示已完成 / 搁置」开关同步。</div>`;
+  return html;
+}
+
+function renderDomain(){
+  const list = works.filter(w => passesFilter(w) && (state.domain === 'ALL' || w.domain === state.domain || (w.domain || '').startsWith(state.domain + '/')));
+  const total = list.length;
+  const groups = flatDomains
+    .map(d => ({ domain:d.path, list: sortWorks(list.filter(w => w.domain === d.path), state.sort) }))
+    .filter(g => g.list.length)
+    .map(g => `<div class="domain-group">
+        <div class="dhead"><span>${g.domain.replace(/\//g,' / ')}</span><span class="cnt">${g.list.length}</span></div>
+        ${g.list.map(w => rowHtml(w)).join('')}
+      </div>`).join('');
+
+  const sortSel = `<select class="sort-select" data-action="sort" title="排序方式">
+      <option value="name" ${state.sort === 'name' ? 'selected' : ''}>按名称</option>
+      <option value="priority" ${state.sort === 'priority' ? 'selected' : ''}>按优先级</option>
+    </select>`;
+
+  return `<div class="page">
+    <div class="phead">
+      <div>
+        <h1>${state.domain === 'ALL' ? '全部工作' : domainLabel(state.domain)}</h1>
+        <div class="sub">${state.showClosed ? '全部工作' : '未结项工作'} ${total} 项${state.domain === 'ALL' ? ' · 按域树分组' : ' · 含下级域'}</div>
+      </div>
+      <div class="controls">${sideToggle()}${sortSel}${toggleSwitch()}</div>
+    </div>
+    ${groups || emptyState('这个域下暂无工作', state.showClosed ? '换一个域看看。' : '默认隐藏了已完成 / 搁置；打开开关或换一个域。')}
+  </div>`;
+}
+
+/* ---------------- 智能体 ---------------- */
+const deviceOrder = ['MBP14','iPhone15P','ECS'];
+function assistantCount(name){
+  return works.filter(w => passesFilter(w) && w.assistant === name).length;
+}
+function assistantNames(){
+  const names = assistantOrder.slice();
+  works.forEach(w => { if(!names.includes(w.assistant)) names.push(w.assistant); });
+  return names;
+}
+const DEFAULT_DEVICE = 'MBP14';
+function assistantDeviceLabel(name){
+  const devices = deviceOrder.filter(d => works.some(w => w.assistant === name && w.device === d));
+  return devices.length ? devices.join(' / ') : DEFAULT_DEVICE;
+}
+
+function assistantAllCount(){
+  const ids = new Set();
+  works.forEach(w => { if(passesFilter(w) && w.assistant) ids.add(w.id); });
+  return ids.size;
+}
+
+function renderAssistantSidebar(){
+  let html = '';
+  html += `<div class="tnode ${state.assistant === 'ALL' ? 'active' : ''}" data-action="assistantAll">
+      <span class="name" title="全部智能体（点此收起左栏）">全部智能体</span><span class="cnt">${assistantAllCount()}</span></div>`;
+  assistantNames().forEach(name => {
+    html += `<div class="tnode ${state.assistant === name ? 'active' : ''}" data-action="assistant" data-assistant="${name}">
+        <span class="name" title="${name}">${name}</span><span class="cnt">${assistantCount(name)}</span></div>`;
+  });
+  html += `<div class="side-note">智能体 = 登记表「助手」字段；按「智能体项目」分组。</div>`;
+  return html;
+}
+
+function renderAssistantAll(){
+  const list = works.filter(w => passesFilter(w) && w.assistant);
+  const byAsst = new Map();
+  list.forEach(w => {
+    if(!byAsst.has(w.assistant)) byAsst.set(w.assistant, []);
+    byAsst.get(w.assistant).push(w);
+  });
+  const names = assistantNames().filter(n => byAsst.has(n));
+  const groups = names.map(name => {
+    const items = sortWorks(byAsst.get(name), state.sort);
+    return `<div class="domain-group">
+        <div class="dhead"><span>${assistantDeviceLabel(name)} · ${name}</span><span class="cnt">${items.length}</span></div>
+        ${items.map(w => rowHtml(w, { showDomain: true })).join('')}
+      </div>`;
+  }).join('');
+  const sortSel = `<select class="sort-select" data-action="sort" title="排序方式">
+      <option value="name" ${state.sort === 'name' ? 'selected' : ''}>按名称</option>
+      <option value="priority" ${state.sort === 'priority' ? 'selected' : ''}>按优先级</option>
+    </select>`;
+  return `<div class="page">
+    <div class="phead">
+      <div>
+        <h1>全部智能体</h1>
+        <div class="sub">${state.showClosed ? '全部关联工作' : '未结项关联工作'} ${list.length} 项 · 按智能体分组</div>
+      </div>
+      <div class="controls">${sideToggle()}${sortSel}${toggleSwitch()}</div>
+    </div>
+    ${groups || emptyState('还没有挂到任何智能体下的工作', '在飞书会话登记的「OB锚定文档」里给工作挂一条登记行。')}
+  </div>`;
+}
+
+function renderAssistant(){
+  if(state.assistant === 'ALL') return renderAssistantAll();
+  const allFor = works.filter(w => w.assistant === state.assistant);
+  const list = allFor.filter(passesFilter);
+
+  const projMap = new Map();
+  list.forEach(w => {
+    const p = w.project || '未登记';
+    if(!projMap.has(p)) projMap.set(p, []);
+    projMap.get(p).push(w);
+  });
+  const projKeys = [...projMap.keys()].sort((a,b) => {
+    const ia = projectOrder.indexOf(a), ib = projectOrder.indexOf(b);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b,'zh');
+  });
+  const groups = projKeys.map(p => {
+    const items = sortWorks(projMap.get(p), state.sort);
+    return `<div class="domain-group">
+        <div class="dhead"><span>${p}</span><span class="cnt">${items.length}</span></div>
+        ${items.map(w => rowHtml(w, { showDomain: true })).join('')}
+      </div>`;
+  }).join('');
+
+  const sortSel = `<select class="sort-select" data-action="sort" title="排序方式">
+      <option value="name" ${state.sort === 'name' ? 'selected' : ''}>按名称</option>
+      <option value="priority" ${state.sort === 'priority' ? 'selected' : ''}>按优先级</option>
+    </select>`;
+
+  return `<div class="page">
+    <div class="phead">
+      <div>
+        <h1>${assistantDeviceLabel(state.assistant)} · ${state.assistant}</h1>
+        <div class="sub">${state.showClosed ? '全部关联工作' : '未结项关联工作'} ${list.length} 项 · 按「智能体项目」分组</div>
+      </div>
+      <div class="controls">${sideToggle()}${sortSel}${toggleSwitch()}</div>
+    </div>
+    ${groups || emptyState('这个智能体名下暂无工作', state.showClosed ? '换一个智能体看看。' : '默认隐藏了已完成 / 搁置；打开开关或换一个智能体。')}
+  </div>`;
+}
+
+/* ---------------- 详情 ---------------- */
+function reviewInfo(dateStr){
+  if(!dateStr) return { text:'未设置', cls:'' };
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr);
+  if(!m) return { text:dateStr, cls:'' };
+  const d = new Date(+m[1], +m[2] - 1, +m[3]);
+  const diff = Math.round((d - TODAY) / 86400000);
+  const md = `${m[2]}-${m[3]}`;
+  if(diff < 0) return { text:`逾期 ${-diff} 天 · ${md}`, cls:'hot' };
+  if(diff === 0) return { text:`今天 · ${md}`, cls:'hot' };
+  return { text:`${diff} 天后 · ${md}`, cls:'' };
+}
+
+function renderDetail(){
+  const w = byId[state.detail];
+  if(!w) return '';
+  const high = w.priority === '高';
+  const parent = w.parent ? byId[w.parent] : null;
+  const rv = reviewInfo(w.review);
+  const done = w.tasks.filter(t => t.done).length;
+  const archiveChip = w.archive
+    ? '<span class="badge archive">已消化 #Archive</span>'
+    : (w.status === '完成' ? '<span class="badge gap">待补 #Archive</span>' : '');
+
+  const tasksHtml = w.tasks.length
+    ? w.tasks.map((t, i) => `<label class="task${t.done ? ' done' : ''}">
+        <input type="checkbox" data-task="${i}" data-id="${w.id}" ${t.done ? 'checked' : ''}>
+        <span class="t">${t.text}</span>
+      </label>`).join('')
+    : '<div class="small-empty">暂无任务清单（可在文档里用 - [ ] 添加）</div>';
+
+  const sessionsHtml = w.sessions.length
+    ? w.sessions.map(s => `<div class="sess">
+        <span class="dot ${s.status === '活跃' ? 'live' : 'off'}"></span>
+        <span class="sname">${s.name}</span>
+        <span class="sess-meta"><span class="asst">${s.assistant}</span>${s.time}</span>
+      </div>`).join('')
+    : '<div class="small-empty">尚无关联会话</div>';
+
+  const relatedHtml = w.related.length
+    ? w.related.map(r => `<div class="rel"><span class="kind">${r.kind}</span><span class="rtitle">${r.title}</span></div>`).join('')
+    : '<div class="small-empty">暂无相关资料</div>';
+
+  return `<div class="page detail">
+    <div class="detail-top">
+      <button class="back" data-action="back">← 返回${tabLabel()[state.tab]}</button>
+      <button class="open-doc-btn" data-action="note" data-id="${w.id}" title="在 Obsidian 新分屏中打开这篇文档（已在页签则跳转）">↗ 分屏打开文档</button>
+    </div>
+    <div class="detail-head">
+      <h1>${w.title}</h1>
+      <div class="detail-chips">
+        ${statusChip(w)}
+        ${prioBadge(w)}
+        ${archiveChip}
+        <span class="row-meta">${activityText(w.days)}改动</span>
+      </div>
+      <div class="detail-desc">${w.desc || ''}</div>
+    </div>
+
+    <div class="next-card">
+      <div class="lbl">下一步</div>
+      <div class="val${w.next ? '' : ' none'}">${w.next || '未写下一步'}</div>
+    </div>
+
+    <div class="stat-grid">
+      <div class="stat"><div class="lbl">下次回顾</div><div class="val ${rv.cls}">${rv.text}</div></div>
+      <div class="stat"><div class="lbl">静默</div><div class="val ${w.days >= 14 ? 'warn' : ''}">${w.days === 0 ? '今天有改动' : w.days + ' 天无改动'}</div></div>
+      <div class="stat"><div class="lbl">所属域</div><div class="val" title="${w.domain}">${(w.domain || '—').replace(/\//g,' / ')}</div></div>
+      <div class="stat"><div class="lbl">父工作</div><div class="val">${parent ? `<button class="inline-link" data-action="open" data-id="${parent.id}">${parent.title}</button>` : '—'}</div></div>
+    </div>
+
+    <div class="detail-grid">
+      <div class="card">
+        <div class="card-title"><span>任务清单</span><span class="mini">${done} / ${w.tasks.length}</span></div>
+        ${tasksHtml}
+      </div>
+      <div class="card">
+        <div class="card-title"><span>关联会话</span><span class="mini">${w.sessions.length} 条</span></div>
+        ${sessionsHtml}
+      </div>
+      <div class="card">
+        <div class="card-title"><span>相关资料</span></div>
+        ${relatedHtml}
+      </div>
+      <div class="card">
+        <div class="card-title"><span>存档</span></div>
+        <div class="small-empty" style="color:var(--text-2)">${w.archive ? '已打 #Archive，已消化入库，可被关联引用。' : (w.status === '完成' ? '状态为完成但未打 #Archive，待补。' : '工作尚未完成，暂未归档。')}</div>
+        <div class="archive-line">所属域：${(w.domain || '—').replace(/\//g,' / ')}　·　文档：${w.title}.md</div>
+      </div>
+    </div>
+
+    <div class="mock-note">示意稿：数据取自当前 VaultDamien 库并做了演示化整理；勾选任务不会真正写回文件。</div>
+  </div>`;
+}
+
+/* ---------------- 小工具 ---------------- */
+function toggleSwitch(){
+  return `<label class="switch" title="全局口径：影响列表、页签 / 域树计数与底部校验">
+    <input type="checkbox" ${state.showClosed ? 'checked' : ''} data-action="toggleClosed">
+    <span class="track"><span class="thumb"></span></span>
+    <span>显示已完成 / 搁置</span>
+  </label>`;
+}
+function emptyState(title, hint){
+  return `<div class="empty"><b>${title}</b><div class="hint">${hint || ''}</div></div>`;
+}
+const tabLabel = () => ({focus:'聚焦', domain:'主题域', assistant:'智能体'});
+const domainLabel = d => (d || '未归域').replace(/\//g,' / ');
+const prioBadge = w => {
+  if(w.priority === '高') return '<span class="badge high" title="优先级：高">高</span>';
+  if(w.priority === '中') return '<span class="badge prio-mid" title="优先级：中">中</span>';
+  if(w.priority === '低') return '<span class="badge prio-low" title="优先级：低">低</span>';
+  return '';   // 未设优先级不显示徽标（2026-12-23 用户要求）
+};
+
+/* ---------------- 渲染 ---------------- */
+function render(){
+  const sidebar = document.getElementById('sidebar');
+  const rail = document.getElementById('rail');
+  const main = document.getElementById('main');
+
+  document.querySelectorAll('.tab').forEach(b => {
+    b.classList.toggle('active', b.dataset.tab === state.tab);
+  });
+
+  const showRail = (label, collapsed) => {
+    rail.innerHTML = collapsed
+      ? `<span class="rail-ico">›</span><span class="rail-label">${label}</span>`
+      : '';
+    rail.style.display = collapsed ? 'flex' : 'none';
+    rail.title = collapsed ? `展开${label}左栏` : '';
+  };
+  sidebar.classList.toggle('side-narrow', state.tab === 'assistant');
+
+  if(state.detail){
+    sidebar.style.display = 'none';
+    rail.style.display = 'none';
+    main.innerHTML = renderDetail();
+    return;
+  }
+
+  let sideHtml = '';
+  let mainHtml = '';
+  if(state.tab === 'focus'){
+    sidebar.style.display = 'none';
+    rail.style.display = 'none';
+    mainHtml = renderFocus();
+  } else if(state.tab === 'domain'){
+    const collapsed = state.domainCollapsed;
+    sidebar.style.display = collapsed ? 'none' : 'block';
+    showRail('主题域', collapsed);
+    sideHtml = renderDomainSidebar();
+    mainHtml = renderDomain();
+  } else {
+    const collapsed = state.assistantCollapsed;
+    sidebar.style.display = collapsed ? 'none' : 'block';
+    showRail('智能体', collapsed);
+    sideHtml = renderAssistantSidebar();
+    mainHtml = renderAssistant();
+  }
+  if(sidebar.style.display !== 'none') sidebar.innerHTML = sideHtml;
+  main.innerHTML = mainHtml;
+}
+
+/* ---------------- 交互 ---------------- */
+let toastTimer = null;
+function toast(msg){
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2000);
+}
+
+document.getElementById('app').addEventListener('click', e => {
+  const el = e.target.closest('[data-action]');
+  if(!el) return;
+  const act = el.dataset.action;
+  if(act === 'tab'){
+    state.tab = el.dataset.tab;
+    state.detail = null;
+    render();
+    document.getElementById('main').scrollTop = 0;
+  } else if(act === 'scope'){
+    state.scope = el.dataset.scope;
+    render();
+  } else if(act === 'toggleClosed'){
+    state.showClosed = el.checked;
+    render();
+  } else if(act === 'open'){
+    state.detail = el.dataset.id;
+    render();
+    document.getElementById('main').scrollTop = 0;
+  } else if(act === 'back'){
+    state.detail = null;
+    render();
+  } else if(act === 'note'){
+    e.stopPropagation();
+    const w = byId[el.dataset.id];
+    if(w) toast(`示意：在 Obsidian 中分屏打开「${w.title}.md」`);
+  } else if(act === 'caret'){
+    e.stopPropagation();
+    const id = el.dataset.id;
+    if(state.collapsed.has(id)) state.collapsed.delete(id); else state.collapsed.add(id);
+    render();
+  } else if(act === 'domain'){
+    state.domain = el.dataset.domain;      // 只切换范围，不动左栏收起状态
+    render();
+  } else if(act === 'assistant'){
+    state.assistant = el.dataset.assistant; // 只切换范围，不动左栏收起状态
+    render();
+  } else if(act === 'assistantAll'){
+    state.assistant = 'ALL';
+    render();
+  } else if(act === 'toggleSide'){
+    if(state.tab === 'domain') state.domainCollapsed = !state.domainCollapsed;
+    if(state.tab === 'assistant') state.assistantCollapsed = !state.assistantCollapsed;
+    render();
+  } else if(act === 'expandSide'){
+    if(state.tab === 'domain') state.domainCollapsed = false;
+    if(state.tab === 'assistant') state.assistantCollapsed = false;
+    render();
+  } else if(act === 'theme'){
+    const root = document.documentElement;
+    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+  }
+});
+
+document.getElementById('app').addEventListener('change', e => {
+  const el = e.target;
+  if(el.matches('input[data-task]')){
+    const w = byId[el.dataset.id];
+    const i = +el.dataset.task;
+    w.tasks[i].done = el.checked;
+    const scroll = document.getElementById('main').scrollTop;
+    render();
+    document.getElementById('main').scrollTop = scroll;
+    toast(el.checked ? '已勾选 · 示意：写回文档 - [x]' : '已取消勾选 · 示意：写回文档 - [ ]');
+  } else if(el.matches('select[data-action="sort"]')){
+    state.sort = el.value;
+    render();
+  }
+});
+
+// 示意稿直达某状态：?demo=collapsed 智能体页选中 WorkBuddy 且左栏收起；?demo=domainCollapsed 主题域选中某子域且左栏收起
+if(location.search.includes('demo=collapsed')){ state.tab='assistant'; state.assistant='WorkBuddy'; state.assistantCollapsed=true; }
+if(location.search.includes('demo=domainCollapsed')){ state.tab='domain'; state.domain='Software/Agent'; state.domainCollapsed=true; }
+if(location.search.includes('demo=domain')){ state.tab='domain'; }
+
+render();
+</script>
+</body>
+</html>
