@@ -579,14 +579,15 @@ export class ProgressDeckView extends ItemView {
 		const notice = new Notice(frag, 8000);
 	}
 
-	/** 域节点右键：重命名 / 新建子域。 */
+	/** 域节点右键：重命名 / 新建子域（左栏域树节点 + 主题域页主区分组头，0.9.24 起两处入口共用）。 */
 	private onContextMenu = (ev: MouseEvent): void => {
-		const node = (ev.target as HTMLElement | null)?.closest<HTMLElement>('.pd-tnode[data-action="node"]');
-		if (!node) return;
-		const path = node.dataset.path;
+		const hit = (ev.target as HTMLElement | null)?.closest<HTMLElement>('.pd-tnode[data-action="node"], .pd-dhead[data-domain]');
+		if (!hit) return;
+		// 域树节点用 data-path（原大小写）；分组头用 data-domain（组内工作的原 domain 值）；空串 = 未归域，不出菜单
+		const path = hit.dataset.path ?? hit.dataset.domain ?? '';
 		if (!path || path === 'ALL' || path === '__unfiled__') return;
 		ev.preventDefault();
-		const label = node.querySelector('.pd-tname')?.textContent ?? path;
+		const label = hit.querySelector('.pd-tname')?.textContent ?? hit.querySelector('span')?.textContent ?? path;
 		const menu = new Menu();
 		menu.addItem(item =>
 			item

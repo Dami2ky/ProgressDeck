@@ -230,6 +230,25 @@ test('主题域页：无子域的顶级域组标题放大，带子域或非顶�
 	assert.ok(html.includes('<button class="pd-gcaret open" data-action="gfold" data-fold="d:项目/子域" aria-label="展开或收起">▸</button><span>项目/子域</span>'));
 });
 
+test('主题域页分组头带 data-domain（0.9.24 右键菜单锚点）：原大小写、未归域为空串；智能体页分组头不带', () => {
+	const w1 = mk('a.md', { domain: '独立域', title: '甲' });
+	const w2 = mk('b.md', { domain: null, title: '乙' }); // 未归域组
+	const w3 = mk('c.md', { domain: '项目/子域', title: '丙' });
+	const c = comp([w1, w2, w3], [], 'ready');
+	const html = contentHtml(c, { ...initialUi(), tab: 'domain', domain: 'ALL' });
+	// 分组头渲染原大小写域路径（右键菜单重命名/新建子域的基准）
+	assert.ok(html.includes('data-domain="独立域"'), '域组头应有原值 data-domain');
+	assert.ok(html.includes('data-domain="项目/子域"'), '子域组头应有原值 data-domain');
+	assert.ok(html.includes('data-domain=""'), '未归域组头 data-domain 为空串（不出菜单）');
+	// 智能体单实例页的分组头（data-project）不带 data-domain
+	const inst = mk('docs/x.md', { title: 'X' });
+	const fsRow = fs({ assistant: 'ZCode', anchorPath: 'docs/x.md' });
+	const c2 = comp([inst], [fsRow], 'ready');
+	const html2 = contentHtml(c2, { ...initialUi(), tab: 'assistant', assistant: 'ZCode@MBP14' });
+	assert.ok(html2.includes('data-project='), '智能体页分组容器带 data-project');
+	assert.ok(!html2.includes('data-domain='), '智能体页分组头不带 data-domain');
+});
+
 test('详情页：撤掉「存档」卡，任务清单 / 关联会话 / 相关资料各为一张卡独占一行（0.9.1）', () => {
 	const w = mk('docs/a.md', { checklist: [{ text: '做一件事', done: false }] });
 	const c = comp([w], [], 'ready');

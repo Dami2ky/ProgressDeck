@@ -373,19 +373,22 @@ function rowHtml(w: Work, c: Computed, opts: { showDomain?: boolean } = {}): str
  * foldKey 带页面前缀（`d:` / `a:`）防跨页同名字组串记忆。
  * opts.projectKey 非 undefined 时组容器带 data-project（0.9.23 智能体页：整组是拖拽落点，
  * 拖入即写台账「智能体项目」；「未登记」组传空串 = 清空语义），仅智能体单实例页使用。
+ * opts.domainMenu 非 undefined 时组头带 data-domain（0.9.24 主题域页：分组头可右键出
+ * 重命名 / 新建子域菜单，入口不再只藏在左栏节点右键里；值用原大小写域路径，「未归域」传空串不出菜单）。
  */
 function groupHtml(
 	title: string,
 	items: Work[],
 	c: Computed,
-	opts: { showDomain?: boolean; headClass?: string; sort?: 'name' | 'priority'; foldKey?: string; folded?: boolean; projectKey?: string } = {},
+	opts: { showDomain?: boolean; headClass?: string; sort?: 'name' | 'priority'; foldKey?: string; folded?: boolean; projectKey?: string; domainMenu?: string } = {},
 ): string {
 	const caret = opts.foldKey
 		? `<button class="pd-gcaret${opts.folded ? '' : ' open'}" data-action="gfold" data-fold="${escapeHtml(opts.foldKey)}" aria-label="展开或收起">▸</button>`
 		: '';
 	const drop = opts.projectKey !== undefined ? ` data-project="${escapeHtml(opts.projectKey)}"` : '';
+	const dom = opts.domainMenu !== undefined ? ` data-domain="${escapeHtml(opts.domainMenu)}"` : '';
 	return (
-		`<div class="pd-group"${drop}><div class="pd-dhead${opts.headClass ?? ''}">${caret}<span>${escapeHtml(title)}</span><span class="pd-cnt">${items.length}</span></div>` +
+		`<div class="pd-group"${drop}><div class="pd-dhead${opts.headClass ?? ''}"${dom}>${caret}<span>${escapeHtml(title)}</span><span class="pd-cnt">${items.length}</span></div>` +
 		(opts.folded ? '' : treeHtml(items, opts.sort ?? 'name', w => rowHtml(w, c, opts))) +
 		'</div>'
 	);
@@ -507,7 +510,8 @@ function renderDomain(c: Computed, ui: UiState): string {
 	const isPlainTop = (k: string) => !!k && !k.includes('/') && !keys.some(o => o !== k && o.startsWith(k + '/'));
 	const groups = keys
 		.map(k => ({ key: k, items: source.filter(w => (w.domain ?? '').toLowerCase() === k) }))
-		.map(g => groupHtml(g.key || '未归域', g.items, c, { headClass: isPlainTop(g.key) ? ' pd-dhead-lg' : '', sort: ui.sort, foldKey: `d:${g.key || '未归域'}`, folded: ui.foldedGroups.includes(`d:${g.key || '未归域'}`) }))
+		// domainMenu：组内第一个工作的原 domain 值（大小写保真，供分组头右键菜单用）；未归域组为空串不出菜单
+		.map(g => groupHtml(g.key || '未归域', g.items, c, { headClass: isPlainTop(g.key) ? ' pd-dhead-lg' : '', sort: ui.sort, foldKey: `d:${g.key || '未归域'}`, folded: ui.foldedGroups.includes(`d:${g.key || '未归域'}`), domainMenu: g.items[0]?.domain ?? '' }))
 		.join('');
 	return (
 		'<div class="pd-page">' +

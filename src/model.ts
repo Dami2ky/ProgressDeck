@@ -878,6 +878,37 @@ export function projectWritableRows(
 	);
 }
 
+/**
+ * parentPath 直接或间接指向 parentPath 的全部后代工作（0.9.24 从 patchWork 迁出为纯函数，
+ * 域联动写回与「手动改域未跟随」检测共用同一口径）：
+ * works 元素都是有 status 的工作（collectWorks 口径），非工作子文档不在其中、不会被联动；
+ * visited 防环（父子互挂异常时不死循环）。返回深度优先序。
+ */
+export function descendantWorks(works: readonly Work[], parentPath: string): Work[] {
+	const byParent = new Map<string, Work[]>();
+	for (const w of works) {
+		if (!w.parentPath) continue;
+		const k = w.parentPath.toLowerCase();
+		const arr = byParent.get(k);
+		if (arr) arr.push(w);
+		else byParent.set(k, [w]);
+	}
+	const out: Work[] = [];
+	const seen = new Set<string>([parentPath.toLowerCase()]);
+	const stack = [parentPath.toLowerCase()];
+	while (stack.length) {
+		const cur = stack.pop()!;
+		for (const w of byParent.get(cur) ?? []) {
+			const k = w.path.toLowerCase();
+			if (seen.has(k)) continue;
+			seen.add(k);
+			stack.push(k);
+			out.push(w);
+		}
+	}
+	return out;
+}
+
 /** 智能体实例（0.9.4）：页面上一个可选的「智能体」= 助手 × 设备；共享多端助手合并为一个实例。 */
 export interface AgentInstance {
 	/** 选择 / 比较用的键：共享型 = 助手名（如 `豆包工作`）；独立型 = `助手@设备`（如 `Hermes@ECS`） */

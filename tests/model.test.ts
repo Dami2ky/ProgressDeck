@@ -22,6 +22,7 @@ import {
 	pctShares,
 	pickActiveFeishu,
 	projectWritableRows,
+	descendantWorks,
 	runChecks,
 	silentDays,
 	sessionBadgeDevice,
@@ -561,6 +562,26 @@ test('projectWritableRows（0.9.23 拖拽改项目）：实例内自锚行全集
 	assert.deepEqual(projectWritableRows(w, '豆包工作', [sharedRow], ['豆包工作']).map(s => s.recordId), ['rec7']);
 	// 无命中 → 空数组（调用方据此提示「没有登记台账行」）
 	assert.deepEqual(projectWritableRows(w, 'Nobody@X', rows), []);
+});
+
+test('descendantWorks（0.9.24 域联动口径）：parentPath 直接与间接指向父的后代全集，防环、无 parent 不收', () => {
+	const parent = work({ path: '父.md', title: '父' });
+	const child = work({ path: '子.md', title: '子', parentPath: '父.md' });
+	const grand = work({ path: '孙.md', title: '孙', parentPath: '子.md' }); // 间接后代也要收
+	const cousin = work({ path: '旁支.md', title: '旁支', parentPath: '别的父.md' }); // 别家的不收
+	const loose = work({ path: '散文档.md', title: '散文档', parentPath: null }); // 无 parent 不收
+	const loop = work({ path: '环.md', title: '环', parentPath: '环.md' }); // 自指防环：不死循环
+	const latin = work({ path: 'Docs/Fu.md', title: '拉丁父' });
+	const latinChild = work({ path: 'Docs/子.md', title: '拉丁子', parentPath: 'docs/FU.md' }); // 大小写不同也要命中
+	const works = [parent, child, grand, cousin, loose, loop, latin, latinChild];
+	const got = descendantWorks(works, '父.md');
+	assert.deepEqual(got.map(w => w.path).sort(), ['子.md', '孙.md']);
+	// 大小写宽容（与 patchWork 原内联口径一致：parentPath 与父路径都归一化小写后比对）
+	assert.deepEqual(descendantWorks(works, 'Docs/fu.md').map(w => w.path), ['Docs/子.md']);
+	// 防环：自指不炸（返回不含自身）
+	assert.deepEqual(descendantWorks(works, '环.md'), []);
+	// 无 parentPath 的工作当父 → 空
+	assert.deepEqual(descendantWorks(works, '散文档.md'), []);
 });
 
 test('agentInstances（0.9.4）：共享型助手按助手合并，其余助手按「助手 × 设备」拆实例', () => {

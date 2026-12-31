@@ -3,12 +3,17 @@
  * 以 vault 里的文档为唯一真相源：status 在四档里的文档是「工作」，进展全部由文档字段派生。
  */
 import { getAllTags, MetadataCache, Notice, Plugin, TFile } from 'obsidian';
-import { DEFAULT_SETTINGS, LedgerState, PriorityName, Settings, Snapshot, StatusName, pickActiveFeishu } from './src/model';
+import { Work, DEFAULT_SETTINGS, descendantWorks, LedgerState, PriorityName, Settings, Snapshot, StatusName, pickActiveFeishu } from './src/model';
 import { readGuardSessionsHome } from './src/goalGuardReader';
 import { FeishuConfig, FeishuSession, ProjectWriteResult, readFeishuLedger, updateFeishuProjectField } from './src/feishuReader';
 import { ProgressDeckSettingTab } from './src/settings';
 import { collectWorks, extractMeta, ReaderDeps, toggleChecklistInText } from './src/vaultReader';
 import { ProgressDeckView } from './src/view';
+
+/** 域显示名：null = 未归域（0.9.24 联动提示用）。 */
+function domainLabel(d: string | null): string {
+	return d ?? '未归域';
+}
 
 export default class ProgressDeckPlugin extends Plugin {
 	settings: Settings = { ...DEFAULT_SETTINGS, rootTags: [...DEFAULT_SETTINGS.rootTags] };
@@ -21,6 +26,9 @@ export default class ProgressDeckPlugin extends Plugin {
 	private feishuInFlight = false;
 	// 台账读取状态（0.9.1）：未配置 / 读取中 / 读取失败 / 读取成功——界面三态提示的依据
 	private ledgerState: LedgerState = 'unconfigured';
+	// 已提示过的「父工作域变化」组合（path|新domain，0.9.24）：一键联动或忽略后本会话不再弹，
+	// 父域再变产生新 key 会重新提示
+	private domainDriftHinted = new Set<string>();
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
@@ -75,6 +83,7 @@ export default class ProgressDeckPlugin extends Plugin {
 	/** 重读整库，再让所有打开着的视图重画。 */
 	async rebuild(): Promise<void> {
 		const id = ++this.buildId;
+		const prev = this.snapshot;
 		try {
 		const works = await collectWorks(this.deps());
 		const domainPaths = [...new Set(works.map(w => w.domain).filter((d): d is string => !!d))];
@@ -89,7 +98,72 @@ export default class ProgressDeckPlugin extends Plugin {
 			console.error('[ProgressDeck] 读取失败', error);
 			return;
 		}
+		this.detectDomainDrift(prev?.works ?? null, this.snapshot.works);
 		this.rerender();
+	}
+
+	/**
+	 * 手动改域的联动提示（0.9.24）：0.9.16 的「子工作域随父」只在 PD 内操作（patchWork）时触发，
+	 * 在 Obsidian 里手动改父工作 domain PD 感知不到——重读时对比前后快照，父域变了且其子工作
+	 * 未跟随（descendantWorks 口径）→ 提示一键联动。同一「父 + 新域」组合只提示一次。
+	 */
+	private detectDomainDrift(prevWorks: readonly Work[] | null, works: readonly Work[]): void {
+		if (!prevWorks?.length) return;
+		const prevDomain = new Map(prevWorks.map(w => [w.path, w.domain ?? null]));
+		for (const w of works) {
+			const before = prevDomain.get(w.path);
+			if (before === undefined || (before ?? null) === (w.domain ?? null)) continue;
+			const followers = descendantWorks(works, w.path).filter(c => (c.domain ?? null) !== (w.domain ?? null));
+			if (!followers.length) continue;
+			const key = `${w.path.toLowerCase()}|${w.domain ?? ''}`;
+			if (this.domainDriftHinted.has(key)) continue;
+			this.domainDriftHinted.add(key);
+			this.domainDriftNotice(w, followers);
+		}
+	}
+
+	/** 域未跟随提示：一键联动（写回并带撤销）或忽略（本会话不再提示该组合）。 */
+	private domainDriftNotice(parent: Work, followers: readonly Work[]): void {
+		const frag = document.createDocumentFragment();
+		frag.appendChild(document.createTextNode(`「${parent.title}」的域已改为「${domainLabel(parent.domain)}」，${followers.length} 篇子工作未跟随　`));
+		const sync = frag.appendChild(document.createElement('button'));
+		sync.textContent = '一键联动';
+		sync.addEventListener('click', () => {
+			notice.hide();
+			void this.followChildrenDomain(parent, followers);
+		});
+		const ignore = frag.appendChild(document.createElement('button'));
+		ignore.textContent = '忽略';
+		ignore.addEventListener('click', () => notice.hide());
+		const notice = new Notice(frag, 10000);
+	}
+
+	/** 一键联动：把未跟随的子工作（含更深后代）写为父的新域，带撤销（按各篇改前值恢复，0.9.16 口径）。 */
+	private async followChildrenDomain(parent: Work, followers: readonly Work[]): Promise<void> {
+		const newDomain = parent.domain ?? null;
+		const moved = followers.map(w => ({ path: w.path, oldDomain: w.domain ?? null }));
+		await this.applyDomain(moved, newDomain);
+		const frag = document.createDocumentFragment();
+		frag.appendChild(document.createTextNode(`已把 ${moved.length} 篇子工作跟随到「${domainLabel(newDomain)}」　`));
+		const btn = frag.appendChild(document.createElement('button'));
+		btn.textContent = '撤销';
+		btn.addEventListener('click', () => {
+			notice.hide();
+			void this.undoDomainMove(moved);
+		});
+		const notice = new Notice(frag, 8000);
+	}
+
+	/** 把一批工作的 domain 写为同一值（父域联动共用写入循环；统计由文件变动的自动重读跟上）。 */
+	private async applyDomain(moved: { path: string; oldDomain: string | null }[], newDomain: string | null): Promise<void> {
+		for (const m of moved) {
+			const f = this.app.vault.getAbstractFileByPath(m.path);
+			if (!(f instanceof TFile)) continue;
+			await this.app.fileManager.processFrontMatter(f, fm => {
+				if (newDomain) fm.domain = newDomain;
+				else delete fm.domain;
+			});
+		}
 	}
 
 	/** 不重读，只按当前数据和设置重画（设置变了的时候用）。 */
@@ -236,37 +310,12 @@ export default class ProgressDeckPlugin extends Plugin {
 		if (patch.domain !== undefined && before && (before.domain ?? null) !== (patch.domain ?? null)) {
 			// 0.9.16:子工作域随父（0.7.3「子工作域与父一致」口径的落地）——递归收集子工作
 			// （只认有 status 的子工作，非工作子文档不动；visited 防环），逐篇写同一值。
+			// 0.9.24：收集迁出为 model.descendantWorks（与「手动改域未跟随」检测同口径），写入抽 applyDomain。
 			const newDomain = patch.domain ?? null;
-			const works = this.snapshot?.works ?? [];
-			const byParent = new Map<string, typeof works>();
-			for (const w of works) {
-				if (!w.parentPath) continue;
-				const k = w.parentPath.toLowerCase();
-				const arr = byParent.get(k);
-				if (arr) arr.push(w);
-				else byParent.set(k, [w]);
-			}
-			const descendants: { path: string; oldDomain: string | null }[] = [];
-			const stack = [path.toLowerCase()];
-			const seen = new Set<string>([path.toLowerCase()]);
-			while (stack.length) {
-				const cur = stack.pop()!;
-				for (const w of byParent.get(cur) ?? []) {
-					const k = w.path.toLowerCase();
-					if (seen.has(k)) continue;
-					seen.add(k);
-					stack.push(k);
-					if ((w.domain ?? null) !== newDomain) descendants.push({ path: w.path, oldDomain: w.domain ?? null });
-				}
-			}
-			for (const m of descendants) {
-				const f = this.app.vault.getAbstractFileByPath(m.path);
-				if (!(f instanceof TFile)) continue;
-				await this.app.fileManager.processFrontMatter(f, fm => {
-					if (newDomain) fm.domain = newDomain;
-					else delete fm.domain;
-				});
-			}
+			const descendants = descendantWorks(this.snapshot?.works ?? [], path)
+				.filter(w => (w.domain ?? null) !== newDomain)
+				.map(w => ({ path: w.path, oldDomain: w.domain ?? null }));
+			await this.applyDomain(descendants, newDomain);
 			this.domainUndoNotice(path, before.domain ?? null, newDomain, descendants);
 		}
 	}
