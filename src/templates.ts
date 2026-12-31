@@ -216,7 +216,7 @@ export function tabsHtml(ui: UiState): string {
 	return tab('focus', '聚焦') + tab('domain', '主题域') + tab('assistant', '智能体');
 }
 
-export function toggleHtml(ui: UiState): string {
+function toggleHtml(ui: UiState): string {
 	return (
 		'<label class="pd-switch" title="全局口径：影响列表、左侧计数与空态">' +
 		`<input type="checkbox" data-action="toggleClosed"${ui.showClosed ? ' checked' : ''}>` +
@@ -314,7 +314,7 @@ export function domainTreeHtml(c: Computed, ui: UiState): string {
 	);
 }
 
-export function assistantSidebarHtml(c: Computed, ui: UiState, selected: string | null): string {
+function assistantSidebarHtml(c: Computed, ui: UiState, selected: string | null): string {
 	const feishu = c.feishuSessions ?? [];
 	const state = c.ledgerState ?? 'ready';
 	const visible = filterVisible(c.works, ui.showClosed);

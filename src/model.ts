@@ -48,10 +48,6 @@ export function statusKey(name: string): string {
 	return STATUS.find(s => s.name === name)?.key ?? 'topic';
 }
 
-export function priorityKey(name: string): string {
-	return PRIORITIES.find(p => p.name === name)?.key ?? 'mid';
-}
-
 export const DEFAULT_PRIORITY: PriorityName = '中';
 
 export interface CheckItem {
@@ -143,7 +139,7 @@ export interface Snapshot {
 
 export const DAY = 86400000;
 
-export function startOfDay(t: number | Date): Date {
+function startOfDay(t: number | Date): Date {
 	const d = new Date(t);
 	d.setHours(0, 0, 0, 0);
 	return d;
@@ -183,11 +179,11 @@ export function parseReviewInput(raw: string): { ok: true; value: string | null 
 
 /* ---------- 单项工作的派生信号 ---------- */
 
-export function rootOf(domain: string | null): string | null {
+function rootOf(domain: string | null): string | null {
 	return domain ? domain.split('/')[0] : null;
 }
 
-export function lastActivity(w: Work): number {
+function lastActivity(w: Work): number {
 	return Math.max(w.mtime, ...w.children.map(c => c.mtime));
 }
 
@@ -202,18 +198,18 @@ export function checklistRatio(w: Work): { done: number; total: number } | null 
 }
 
 /** 距回顾日还差几天：负数 = 已逾期，0 = 今天，null = 未设置。 */
-export function dueIn(w: Work, today: Date): number | null {
+function dueIn(w: Work, today: Date): number | null {
 	return w.review ? calendarDays(today, w.review) : null;
 }
 
 /** 待回顾：回顾日 ≤ 今天且未完成。 */
-export function isDue(w: Work, today: Date): boolean {
+function isDue(w: Work, today: Date): boolean {
 	if (!w.review || w.status === '完成') return false;
 	return dueIn(w, today)! <= 0;
 }
 
 /** 静默预警：进行且连续 N 天没有动静。 */
-export function isStale(w: Work, today: Date, staleDays: number): boolean {
+function isStale(w: Work, today: Date, staleDays: number): boolean {
 	return w.status === '进行' && silentDays(w, today) >= staleDays;
 }
 
@@ -591,9 +587,6 @@ export function sessionReach(anchor: string | null | undefined, w: Work): boolea
 	return w.children.some(c => anchorMatchesWork(anchor, c.path));
 }
 
-/** 「无会话」组的标识值（0.8.0）：UiState.assistant 用它表示选中无会话组。 */
-export const NO_ASSISTANT = '__pdnone__';
-
 /**
  * 一项工作关联的台账会话对话名（0.9.7）：与详情页「关联会话」卡同口径——sessionReach 沿层继承
  * （锚在本工作、父工作或子文档的会话都算），与智能体归属的严格自锚口径（assistantRowsFor）有意不同。
@@ -635,7 +628,7 @@ function assistantRowsFor(w: Work, feishu: readonly FeishuSession[]): FeishuSess
 }
 
 /** 台账行出现过的设备列表（去空白）；设备列没填 → [DEFAULT_DEVICE]。 */
-export function rowDevices(device: string | null | undefined): string[] {
+function rowDevices(device: string | null | undefined): string[] {
 	const list = (device ?? '')
 		.split('/')
 		.map(x => x.trim())
@@ -644,7 +637,7 @@ export function rowDevices(device: string | null | undefined): string[] {
 }
 
 /** 该助手是否「多端共享」（数据跨设备同一份）：名单在设置里（sharedAssistants），默认只有 豆包工作。 */
-export function isSharedAssistant(assistant: string, shared: readonly string[] = DEFAULT_SHARED_ASSISTANTS): boolean {
+function isSharedAssistant(assistant: string, shared: readonly string[] = DEFAULT_SHARED_ASSISTANTS): boolean {
 	return shared.some(x => x.trim() === assistant);
 }
 
@@ -760,7 +753,7 @@ export const DEFAULT_DEVICE = 'MBP14';
 export const DEFAULT_SHARED_ASSISTANTS = ['豆包工作'];
 
 /** 未结项：状态不是完成、也不是搁置。 */
-export function isOpenWork(w: Work): boolean {
+function isOpenWork(w: Work): boolean {
 	return w.status !== '完成' && w.status !== '搁置';
 }
 

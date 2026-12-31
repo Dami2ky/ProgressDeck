@@ -76,7 +76,7 @@ export function normalizeRootTags(text: string): string[] {
 }
 
 /** domain 字段：字符串（或数组里第一个非空字符串）才算；去掉首尾空白与开头的 #，空为 null = 未归域。 */
-export function parseDomain(value: unknown): string | null {
+function parseDomain(value: unknown): string | null {
 	const first = Array.isArray(value) ? value.find(v => typeof v === 'string' && v.trim()) : value;
 	if (typeof first !== 'string') return null;
 	const v = first.trim().replace(/^#/, '').trim();
