@@ -29,6 +29,7 @@ Write a `status` property on a note with one of the five stages: 计划 (plan) /
 
 - Download `main.js`, `manifest.json`, `styles.css` from Releases into `<vault>/.obsidian/plugins/progressdeck/`, then enable it in Community plugins
 - Or with BRAT: add this repository as a beta source
+- **Mobile (read-only viewing)**: works on phones — the workbench runs on vault data, so the Focus / Domain pages, work details and task checklists are all there; the Feishu ledger side needs `lark-cli` + `child_process` (neither exists in the mobile sandbox), so the Assistant page and the session card simply come up empty. Install it into `<vault>/.obsidian/plugins/progressdeck/` (mobile only reads `.obsidian/`, not per-device config dirs). Edits made on the phone do write back to the notes — tap carefully if you only mean to look.
 
 ## The Feishu ledger (optional, read-only)
 
@@ -38,7 +39,7 @@ Fill four fields in the plugin settings (lark-cli path / base token / table id /
 
 ```bash
 npm install
-npm test          # 82 unit tests
+npm test          # 104 unit tests
 npm run build     # type check + bundle
 npm run install:vault -- <vault path>   # build & copy into a vault
 ```
@@ -78,6 +79,7 @@ ProgressDeck 是一个 Obsidian 工作进展工作台插件，用来跟进**并�
 
 - 从 Releases 下载 `main.js`、`manifest.json`、`styles.css` 放进 `<vault>/.obsidian/plugins/progressdeck/`，在第三方插件里启用
 - 或用 BRAT 添加本仓库
+- **手机上用（只读浏览）**：手机可用——工作台跑在 vault 数据上，聚焦页 / 主题域页、工作详情与任务清单都在；飞书台账一侧需要 `lark-cli` + `child_process`（手机沙箱两者都没有），所以智能体页与关联会话卡为空。插件要装进 `<vault>/.obsidian/plugins/progressdeck/`（手机只读 `.obsidian/`，不读按设备分的配置目录）。手机上的改动会写回文档——只想看就别点。
 
 ### 飞书台账（可选，只读）
 
@@ -87,7 +89,7 @@ ProgressDeck 是一个 Obsidian 工作进展工作台插件，用来跟进**并�
 
 ```bash
 npm install
-npm test          # 82 项单元测试
+npm test          # 104 项单元测试
 npm run build     # 类型检查 + 打包
 npm run install:vault -- <库路径>   # 构建并装进某个库
 ```
